@@ -4,8 +4,8 @@ lun_has_systemd(){
 command -v systemctl >/dev/null 2>&1 && test -d /run/systemd/system
 }
 
-LUN_CLUSTER_REQUIRED_VERSION=0.3.10
-LUN_CDNOPT_REQUIRED_VERSION=2.0.7
+LUN_CLUSTER_REQUIRED_VERSION=0.3.11
+LUN_CDNOPT_REQUIRED_VERSION=2.0.8
 LUN_SINGBOX_VERSION=1.14.4
 LUN_MULTIUSER_GENERATION=singbox-1.14.4
 _lun_locale=$(LC_ALL=C locale -a 2>/dev/null | awk 'tolower($0) ~ /^c\.utf-?8$/ {preferred=$0} tolower($0) ~ /utf-?8$/ && !fallback {fallback=$0} END {print preferred ? preferred : fallback}')
@@ -113,7 +113,7 @@ echo "Lun 项目地址：https://github.com/azk78lun-collab/FHLUN"
 echo ""
 echo ""
 echo "风火轮一键无交互脚本"
-echo "当前版本：V26.11.27.2"
+echo "当前版本：V26.12.12.1"
 echo "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 fi
 op=$(cat /etc/redhat-release 2>/dev/null || cat /etc/os-release 2>/dev/null | grep -i pretty_name | cut -d \" -f2)
@@ -688,17 +688,22 @@ xhttp:xhttp|all:xhttp|all:ws|all:vmess) return 0 ;;
 esac
 }
 
-client_port(){
-inner=$1
+mapped_public_port(){
+local inner=$1 pair ext mapped_inner p
 if is_nat_mode; then
 for pair in $ptmap; do
 ext=${pair%%-*}
 mapped_inner=${pair#*-}
 [ "$mapped_inner" = "$inner" ] && { printf '%s\n' "$ext"; return; }
 done
-pool_public_for_inner "$inner" && return
+pool_public_for_inner "$inner"
+return $?
 fi
 printf '%s\n' "$inner"
+}
+
+client_port(){
+mapped_public_port "$1" || printf '%s\n' "$1"
 }
 
 is_cf_http_port(){
@@ -3989,17 +3994,6 @@ snell_ensure_core(){
 update_lun_singbox snell
 }
 
-snell_public_port(){
-local sn_port=$1 sn_pair
-if ! is_nat_mode; then printf '%s\n' "$sn_port"; return 0; fi
-for sn_pair in $ptmap; do
-[ "${sn_pair#*-}" = "$sn_port" ] || continue
-printf '%s\n' "${sn_pair%%-*}"
-return 0
-done
-pool_public_for_inner "$sn_port"
-}
-
 snell_service(){
 local op=$1 dir="$HOME/lun/snell"
 if lun_has_systemd; then
@@ -4064,7 +4058,7 @@ red_line "Snell v6 未找到空闲端口；NAT VPS 请先登记 TCP 映射。"; 
 }
 valid_port_value "$port_snell" || { red_line "Snell v6 端口无效。"; return 1; }
 port_snell=$((10#$port_snell))
-snell_public_port "$port_snell" >/dev/null || {
+mapped_public_port "$port_snell" >/dev/null || {
 red_line "Snell v6 需要已登记的公网 TCP → 内网端口映射。"; return 1;
 }
 saved=$(cat "$HOME/lun/port_snell" 2>/dev/null)
@@ -4170,7 +4164,7 @@ local format=$1 public host label
 [ -s "$HOME/lun/port_snell" ] && [ -s "$HOME/lun/snell/config.json" ] || { echo "尚未启用 Snell v6。" >&2; return 1; }
 snell_service status >/dev/null 2>&1 || { echo "Snell v6 服务未运行，暂不导出。" >&2; return 1; }
 lun_python_activate
-public=$(snell_public_port "$(cat "$HOME/lun/port_snell")") || { echo "未找到 Snell 公网 TCP 映射。" >&2; return 1; }
+public=$(mapped_public_port "$(cat "$HOME/lun/port_snell")") || { echo "未找到 Snell 公网 TCP 映射。" >&2; return 1; }
 v4v6 >/dev/null
 host=$(normalize_host "${v4:-$v6}")
 [ -n "$host" ] || { echo "未检测到可用的公网 IP。" >&2; return 1; }
@@ -4585,8 +4579,9 @@ for _ in range(8):
     client = (http.client.HTTPSConnection(host, port, timeout=1, context=ssl._create_unverified_context())
               if config.get("scheme") == "https" else http.client.HTTPConnection(host, port, timeout=1))
     try:
-        client.request("HEAD", path)
-        if client.getresponse().status == 200:
+        client.request("GET", path)
+        response = client.getresponse()
+        if response.status == 200 and response.read(4096).strip():
             sys.exit(0)
     except (OSError, http.client.HTTPException):
         pass
@@ -4618,17 +4613,17 @@ valid_port_value "$mu_service_port" || {
 red_line "多用户订阅端口配置无效。"
 return 1
 }
-if ! multiuser_subscription_tcp_port_in_use "$mu_service_port"; then
+if mapped_public_port "$mu_service_port" >/dev/null && ! port_reserved "$mu_service_port" subscription &&
+   ! multiuser_subscription_tcp_port_in_use "$mu_service_port"; then
 return 0
 fi
-yellow_line "多用户订阅端口 $mu_service_port 被非风火轮进程占用，正在自动选择可用端口。"
+yellow_line "多用户订阅端口 $mu_service_port 已占用、被预留或缺少公网映射，正在自动选择可用端口。"
 mu_service_new=$(select_subscription_port "") || {
 red_line "没有可用的订阅端口；网站访问监控仍会独立运行。"
 is_nat_mode && yellow_line "请先增加一组未占用的公网端口 → 内网端口映射，再重新启动多用户订阅。"
 return 1
 }
-mu_service_public=$(client_port "$mu_service_new")
-if is_nat_mode && [ "$mu_service_public" = "$mu_service_new" ]; then
+if ! mu_service_public=$(mapped_public_port "$mu_service_new"); then
 red_line "新内网端口 $mu_service_new 没有 NAT 公网映射，已拒绝写入。"
 return 1
 fi
@@ -5314,21 +5309,14 @@ printf '%s\n' "$sa_token" > "$HOME/lun/subtoken.log" || return 1
 chmod 600 "$HOME/lun/subtoken.log" 2>/dev/null || true
 fi
 sa_port=$(cat "$HOME/lun/subport.log" 2>/dev/null)
-if ! valid_port_value "$sa_port"; then
+if ! valid_port_value "$sa_port" || ! mapped_public_port "$sa_port" >/dev/null || port_reserved "$sa_port" subscription; then
 sa_port=$(select_subscription_port "") || return 1
 printf '%s\n' "$sa_port" > "$HOME/lun/subport.log" || return 1
 fi
-sa_public_port=$(client_port "$sa_port")
-if is_nat_mode; then
-sa_mapped=no
-for sa_pair in $ptmap; do
-[ "${sa_pair#*-}" = "$sa_port" ] && sa_mapped=yes
-done
-[ "$sa_mapped" = yes ] || {
+sa_public_port=$(mapped_public_port "$sa_port") || {
 echo "NAT VPS 的订阅内网端口 $sa_port 没有公网映射。" >&2
 return 1
 }
-fi
 
 sa_scheme=http
 sa_host=
@@ -5379,15 +5367,7 @@ multiuser_cmd "$@" >/dev/null
 }
 
 subscription_agent_ready(){
-sa_ready_scheme=$(multiuser_config_value scheme)
-sa_ready_port=$(multiuser_config_value port)
-sa_ready_token=$(multiuser_config_value legacy_token)
-[ -n "$sa_ready_scheme" ] && valid_port_value "$sa_ready_port" && [ -n "$sa_ready_token" ] || return 1
-if command -v curl >/dev/null 2>&1; then
-curl -kfsS --max-time 5 "$sa_ready_scheme://127.0.0.1:$sa_ready_port/$sa_ready_token/jhsub.txt" >/dev/null 2>&1
-else
-wget --no-check-certificate -qO /dev/null "$sa_ready_scheme://127.0.0.1:$sa_ready_port/$sa_ready_token/jhsub.txt" 2>/dev/null
-fi
+multiuser_upgrade_subscription_ready
 }
 
 cluster_subscription_takeover_start(){
@@ -5644,18 +5624,11 @@ port_reserved "$cluster_default_port" && [ "$cluster_reuse_existing" != yes ] \
 && { red_line "端口已被风火轮协议或订阅占用。"; return 1; }
 port_in_use "$cluster_default_port" && [ "$cluster_reuse_existing" != yes ] \
 && { red_line "端口已被其他服务占用。"; return 1; }
-cluster_default_public=$(client_port "$cluster_default_port")
-if is_nat_mode && [ "$cluster_default_public" = "$cluster_default_port" ]; then
-cluster_mapped=no
-for cluster_pair in $ptmap; do
-[ "${cluster_pair#*-}" = "$cluster_default_port" ] && cluster_mapped=yes
-done
-[ "$cluster_mapped" = yes ] || {
+cluster_default_public=$(mapped_public_port "$cluster_default_port") || {
 red_line "内网端口 $cluster_default_port 没有公网 NAT 映射。"
 yellow_line "请在服务商面板新增 公网 TCP 端口 → $cluster_default_port，再更新 Lun NAT 映射。"
 return 1
 }
-fi
 cluster_install_txn=$(mktemp -d "$HOME/lun/.cluster-install.XXXXXX" 2>/dev/null) || {
 red_line "无法创建联邦启用事务快照。"
 return 1
@@ -6046,7 +6019,7 @@ case "$cluster_update_origin" in
 *) red_line "请输入 1 或 2，或输入 0 返回。"; return 1 ;;
 esac
 yellow_line "通过 mTLS 下发同一份本机脚本；默认不访问 GitHub，不会覆盖尚未发布的本机版本。"
-yellow_line "远端服务器不再分别访问 GitHub；脚本和联动程序均执行语法、SHA-256 与原子替换校验。"
+yellow_line "主脚本和联邦组件由本机下发，拒绝降级；各成员自行联网核验配套内核和所需模块。"
 printf "排除的服务器编号（多个用空格或逗号分隔；回车不排除；输入 0 返回）："
 IFS= read -r cluster_update_exclude || return 2
 [ "$cluster_update_exclude" = 0 ] && return 2
@@ -7223,6 +7196,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         with source:
+            if not os.fstat(source.fileno()).st_size:
+                self.send_error(503, 'Subscription not ready')
+                return
             self.send_response(200)
             self.send_header('Content-Type', files[parts[2]] + '; charset=utf-8')
             self.send_header('Content-Length', str(os.fstat(source.fileno()).st_size))
@@ -7297,12 +7273,13 @@ red_line "订阅 HTTP 服务未能启动，内网端口：$1。"
 }
 
 subscription_httpd_ready(){
-local httpd_port=$1 httpd_token=$2
+local httpd_port=$1 httpd_token=$2 response
 if command -v curl >/dev/null 2>&1; then
-curl --noproxy '*' -fsS --max-time 3 "http://127.0.0.1:$httpd_port/$httpd_token/jhsub.txt" >/dev/null 2>&1
+response=$(curl --noproxy '*' -fsS --max-time 3 "http://127.0.0.1:$httpd_port/$httpd_token/jhsub.txt" 2>/dev/null) || return 1
 else
-wget -T 3 -qO /dev/null "http://127.0.0.1:$httpd_port/$httpd_token/jhsub.txt" 2>/dev/null
+response=$(wget -T 3 -qO- "http://127.0.0.1:$httpd_port/$httpd_token/jhsub.txt" 2>/dev/null) || return 1
 fi
+[[ "$response" =~ [^[:space:]] ]]
 }
 
 start_subscription_busybox_runtime(){
@@ -9110,13 +9087,22 @@ trap 'rm -f "$stage"; [ -z "$backup" ] || rm -f "$backup"' EXIT
 yellow_line "正在检查 Lun 配套 $engine 内核……"
 asset="$engine-$cpu"
 digest=$(core_update_digest "$asset") || digest=
-case "$digest" in sha256:*) expected_hash=${digest#sha256:} ;; *) expected_hash= ;; esac
-if [ "${#expected_hash}" = 64 ] && [ "$(sha256sum "$out" | awk '{print $1}')" = "$expected_hash" ]; then
+if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+# Known release digests also permit verified mirror use on an IPv6-only host.
+case "$cpu" in
+amd64) digest=sha256:8255dd939c34cf966cc91517b6324dd3c8d0bcf49ffac8beca049a38c46845ed ;;
+arm64) digest=sha256:c2d20a7045250497083afea0d79db0672f6c89a25aaaf37c92de034d6b764b04 ;;
+*) red_line "无法取得 Xray 发布校验值，保留现有内核。"; return 1 ;;
+esac
+yellow_line "无法在线核对 Xray 发布信息，使用脚本内置的已知版本校验值。"
+fi
+expected_hash=${digest#sha256:}
+if [ "$(sha256sum "$out" | awk '{print $1}')" = "$expected_hash" ]; then
 green_line "$engine 已是当前发布版本，无需下载或重启。"
 return 0
 fi
 download_core_asset "$asset" "$stage" "https://github.com/azk78lun-collab/FHLUN/releases/download/lun/$asset" || return 1
-if [ -n "$expected_hash" ] && [ "$(sha256sum "$stage" | awk '{print $1}')" != "$expected_hash" ]; then
+if [ "$(sha256sum "$stage" | awk '{print $1}')" != "$expected_hash" ]; then
 red_line "$engine 下载校验失败，保留原内核。"
 return 1
 fi
@@ -9167,7 +9153,6 @@ update_local_lun_bundle(){
 update_lun_script || return 1
 local bundle_rc=0
 cluster_update_from_installed_script || bundle_rc=1
-update_installed_core xray || bundle_rc=1
 if [ "$bundle_rc" = 0 ]; then
 if [ -n "${LUN_UPDATED_ENTRY:-}" ] && [ -r "$LUN_UPDATED_ENTRY" ]; then
 bash "$LUN_UPDATED_ENTRY" sync-runtime || bundle_rc=1
@@ -9187,8 +9172,9 @@ address=$(multiuser_config_value singbox_api)
 }
 
 sync_lun_runtime(){ (
+update_installed_core xray || return 1
 update_installed_core sing-box || return 1
-local mu_dir generation pending cleaned recovery lock_attempt
+local mu_dir generation pending cleaned recovery lock_attempt upgrade_state cleanup_legacy=no agent_updated=no
 mu_dir=$(multiuser_module_dir)
 [ -s "$mu_dir/config.json" ] && [ -s "$mu_dir/data/lun.db" ] || return 0
 if cluster_enabled; then
@@ -9205,10 +9191,11 @@ flock -n 7 && break
 sleep 1
 done
 [ "$lock_attempt" -lt 45 ] || { red_line "无法取得多用户升级锁，请稍后重试。"; return 1; }
-if ! grep -Fq -- '--staged-core-upgrade' "$mu_dir/lun_agent.py" 2>/dev/null; then
+if ! grep -Fq -- 'prepare-core-upgrade' "$mu_dir/lun_agent.py" 2>/dev/null; then
 multiuser_download_agent || return 1
+agent_updated=yes
 fi
-grep -Fq -- '--staged-core-upgrade' "$mu_dir/lun_agent.py" || {
+grep -Fq -- 'prepare-core-upgrade' "$mu_dir/lun_agent.py" || {
 red_line "未收到新版多用户程序，未删除任何旧资料。"; return 1;
 }
 generation=$(multiuser_config_value user_data_generation)
@@ -9217,6 +9204,7 @@ recovery=$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(("
 case "$recovery" in
 commit)
 [ "$generation" = "$LUN_MULTIUSER_GENERATION" ] && multiuser_cmd security-commit || return 1
+cleanup_legacy=yes
 ;;
 rollback)
 yellow_line "恢复上次未完成的多用户升级，保留原资料后再重试。"
@@ -9227,12 +9215,23 @@ generation=$(multiuser_config_value user_data_generation)
 ;;
 *) red_line "存在其他未完成的安全操作，未覆盖或清理旧资料。"; return 1 ;;
 esac
-elif [ "$generation" = "$LUN_MULTIUSER_GENERATION" ] && [ -f "$cleaned" ]; then
-if subscription_agent_enabled && lun_service_running lun-agent && ! multiuser_upgrade_subscription_ready; then
-multiuser_service_start && multiuser_upgrade_subscription_ready || {
+fi
+if [ "$generation" != "$LUN_MULTIUSER_GENERATION" ]; then
+upgrade_state=$(multiuser_cmd prepare-core-upgrade) || return 1
+case "$upgrade_state" in
+current) generation=$LUN_MULTIUSER_GENERATION ;;
+legacy) ;;
+*) red_line "无法确认多用户迁移状态，未清理任何资料。"; return 1 ;;
+esac
+fi
+if [ "$generation" = "$LUN_MULTIUSER_GENERATION" ] && [ "$cleanup_legacy" = no ]; then
+if subscription_agent_enabled && lun_service_running lun-agent &&
+   { [ "$agent_updated" = yes ] || ! multiuser_upgrade_subscription_ready; }; then
+multiuser_service_start 7>&- && multiuser_upgrade_subscription_ready || {
 red_line "订阅服务未通过实际请求验证；未重复重置多用户资料。"; return 1;
 }
 fi
+[ -f "$cleaned" ] || (umask 077; : > "$cleaned") || return 1
 return 0
 fi
 if [ "$generation" != "$LUN_MULTIUSER_GENERATION" ]; then
@@ -9503,10 +9502,15 @@ return 1
 }
 
 port_reserved(){
-p=$1
+local p=$1 p_public used used_public chain_reserved_file
+local -a reserved_ports=()
 protocol_port_reserved "$p" && return 0
 p_public=$(client_port "$p")
-for used in "$subpt" "$(cat "$HOME/lun/subport.log" 2>/dev/null)" "$(cluster_config_value internal_port 2>/dev/null)"; do
+if [ "${2:-}" != subscription ]; then
+reserved_ports+=("${subpt:-}" "$(cat "$HOME/lun/subport.log" 2>/dev/null || true)")
+fi
+reserved_ports+=("$(cluster_config_value internal_port 2>/dev/null || true)")
+for used in "${reserved_ports[@]}"; do
 [ -n "$used" ] || continue
 used_public=$(client_port "$used")
 [ "$used" = "$p" ] && return 0
@@ -9524,10 +9528,11 @@ return 1
 }
 
 subscription_port_available(){
-p=$1
+local p=$1
 port_valid "$p" || return 1
 [ -n "${multiuser_legacy_subport:-}" ] && [ "$p" = "$multiuser_legacy_subport" ] && return 1
-protocol_port_reserved "$p" && return 1
+mapped_public_port "$p" >/dev/null || return 1
+port_reserved "$p" subscription && return 1
 port_in_use "$p" && return 1
 return 0
 }
@@ -9749,7 +9754,7 @@ if ! port_valid "$val"; then
 echo "端口必须是 1-65535 的数字。"
 continue
 fi
-if [ "$var" = snpt ] && ! snell_public_port "$val" >/dev/null; then
+if [ "$var" = snpt ] && ! mapped_public_port "$val" >/dev/null; then
 echo "Snell v6 需要已登记的公网 TCP → 内网端口映射，请先设置映射或重新输入。"
 continue
 fi
@@ -15052,7 +15057,8 @@ return 1
 fi
 fi
 python3 -m py_compile "$mu_tmp" >/dev/null 2>&1 || { rm -f "$mu_tmp"; red_line "下载的多用户代理程序语法校验失败。"; return 1; }
-mv -f "$mu_tmp" "$mu_target"
+grep -Fq 'prepare-core-upgrade' "$mu_tmp" || { rm -f "$mu_tmp"; red_line "多用户程序版本过旧，已保留现有组件。"; return 1; }
+mv -f "$mu_tmp" "$mu_target" || return 1
 chmod 700 "$mu_target"
 cat > "$mu_dir/lun-agent" <<EOF
 #!/bin/sh
@@ -15187,8 +15193,7 @@ printf '%s\n' "$mu_legacy_http_internal" > "$HOME/lun/subport_legacy.log"
 else
 mu_sub_internal=$(select_subscription_port "$mu_sub_requested") || return 1
 fi
-mu_sub_public=$(client_port "$mu_sub_internal")
-if is_nat_mode && [ "$mu_sub_public" = "$mu_sub_internal" ]; then
+if ! mu_sub_public=$(mapped_public_port "$mu_sub_internal"); then
 red_line "NAT VPS 没有为订阅内网端口 $mu_sub_internal 配置公网映射。"
 yellow_line "请先在入口网络管理增加一组 公网端口-$mu_sub_internal，再安装多用户模块。"
 return 1
@@ -16632,11 +16637,10 @@ elif [ "$1" = "snell-export" ]; then
 snell_export "${2:-sing-box}"
 exit $?
 elif [ "$1" = "upx" ]; then
-for P in /proc/[0-9]*; do [ -L "$P/exe" ] || continue; TARGET=$(readlink -f "$P/exe" 2>/dev/null) || continue; case "$TARGET" in *"/lun/x"*) kill "$(basename "$P")" 2>/dev/null ;; esac; done
-upxray && xrestart && echo "Xray内核更新完成" && sleep 2 && refresh_subscription_outputs
-exit
+update_installed_core xray
+exit $?
 elif [ "$1" = "ups" ]; then
-sync_lun_runtime
+update_installed_core sing-box
 exit $?
 elif [ "$1" = "res" ]; then
 if [ -s "$HOME/lun/snell/config.json" ]; then

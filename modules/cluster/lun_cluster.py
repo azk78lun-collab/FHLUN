@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 
-VERSION = "0.3.10"
+VERSION = "0.3.11"
 USER_DATA_GENERATION = "singbox-1.14.4"
 CLUSTER_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 API_VERSION = 3
@@ -1462,12 +1462,12 @@ class Cluster:
         self.db.audit("node.remove", row["id"], row["remark"])
 
     def _lun_version(self) -> str:
-        for path in (Path("/usr/bin/lun"), self.root / "lun.sh"):
+        for path in (Path(os.environ.get("LUN_SCRIPT", "/usr/bin/lun")), self.root / "lun.sh"):
             if path.exists():
                 with contextlib.suppress(OSError):
-                    match = re.search(r"当前版本：?(V[0-9.]+)", path.read_text(encoding="utf-8", errors="ignore"))
-                    if match:
-                        return match.group(1)
+                    version = script_version(path.read_bytes())
+                    if version:
+                        return version
         return ""
 
     def local_status(self) -> dict[str, Any]:
@@ -7003,10 +7003,35 @@ def validate_agent_install_payload(payload: dict[str, Any]) -> tuple[bytes, str]
     return content, source
 
 
+def script_version(content: bytes) -> str:
+    source = content.decode("utf-8", errors="ignore")
+    match = (re.search(r"当前版本[:：]?\s*(V\d+(?:\.\d+){3})", source)
+             or re.search(r"\b(V\d+(?:\.\d+){3})\b", source))
+    return match.group(1) if match else ""
+
+
+def agent_version(source: str) -> str:
+    match = re.search(r"""^VERSION\s*=\s*['"](\d+\.\d+\.\d+)['"]""", source, re.M)
+    return match.group(1) if match else ""
+
+
+def guard_version(label: str, target: str, current: str) -> None:
+    if not current:
+        return
+    def parts(value: str) -> tuple[int, ...]:
+        if not re.fullmatch(r"V?\d+(?:\.\d+){2,3}", value):
+            raise ClusterError(f"{label} 版本不明，拒绝覆盖已有版本")
+        return tuple(map(int, value.lstrip("V").split(".")))
+    if parts(target) < parts(current):
+        raise ClusterError(f"{label} 当前 {current} 高于更新目标 {target}，已拒绝降级")
+
+
 def install_script_payload(cluster: Cluster, script: Path, payload: dict[str, Any]) -> dict[str, Any]:
     content = validate_script_install_payload(payload)
     if script.is_file() and script.read_bytes() == content:
         return {"sha256": hashlib.sha256(content).hexdigest(), "path": str(script), "unchanged": True}
+    if script.is_file():
+        guard_version("Lun", script_version(content), script_version(script.read_bytes()))
     script.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=str(script.parent), delete=False) as handle:
         handle.write(content)
@@ -7025,11 +7050,13 @@ def install_script_payload(cluster: Cluster, script: Path, payload: dict[str, An
 
 
 def install_agent_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    content, _ = validate_agent_install_payload(payload)
+    content, source = validate_agent_install_payload(payload)
     destination = Path(__file__).resolve()
     if destination.is_file() and destination.read_bytes() == content:
         return {"sha256": hashlib.sha256(content).hexdigest(), "path": str(destination),
                 "unchanged": True, "restart_required": False}
+    if destination.is_file():
+        guard_version("联邦组件", agent_version(source), agent_version(destination.read_text(encoding="utf-8")))
     with tempfile.NamedTemporaryFile(dir=str(destination.parent), delete=False) as handle:
         handle.write(content)
         temporary = Path(handle.name)
@@ -7312,9 +7339,10 @@ def _execute_action_locked(cluster: Cluster, action: str, payload: dict[str, Any
         )
     elif action == "core.update":
         core = payload.get("core")
-        if core not in {"xray", "singbox"}:
-            raise ClusterError("core 只支持 xray 或 singbox")
-        result = cluster._run(["bash", str(script), "upx" if core == "xray" else "ups"], timeout=900, check=False)
+        entries = {"xray": "upx", "singbox": "ups", "bundle": "sync-runtime"}
+        if core not in entries:
+            raise ClusterError("core 只支持 xray、singbox 或 bundle")
+        result = cluster._run(["bash", str(script), entries[core]], timeout=900, check=False)
     elif action == "firewall.apply":
         result = cluster._run(["bash", str(script), "cluster-firewall"], timeout=120, check=False)
     else:
@@ -7328,12 +7356,21 @@ def _execute_action_locked(cluster: Cluster, action: str, payload: dict[str, Any
 
 
 def send_action(cluster: Cluster, node_id: str, action: str, payload: dict[str, Any],
-                timeout: int = 900, *, coordinate_failures: bool = True) -> dict[str, Any]:
+                timeout: int = 900, *, coordinate_failures: bool = True,
+                versions_checked: bool = False) -> dict[str, Any]:
     node = cluster.node(node_id)
     if cluster.is_federation():
         trusted = cluster.db.connection.execute("SELECT revoked_at FROM federation_keys WHERE node_id=?", (node["id"],)).fetchone()
         if not trusted or int(trusted["revoked_at"]):
             raise ClusterError("旧迁移候选或已撤销节点不能执行联邦远控")
+        if not versions_checked and action in {"script.install", "agent.install"}:
+            status = probe_federation_member(cluster, node)
+            if action == "script.install":
+                guard_version("Lun", script_version(validate_script_install_payload(payload)),
+                              str(status.get("lun_version") or ""))
+            else:
+                guard_version("联邦组件", agent_version(validate_agent_install_payload(payload)[1]),
+                              str(status.get("cluster_version") or ""))
     if action in {"lun.factory-reset", "lun.uninstall"} and str(payload.get("confirm", "")) == node_id:
         payload = {**payload, "confirm": short_id(node["id"])}
     request = {"schema_version": API_VERSION, "request_id": uuid.uuid4().hex, "action": action, "payload": payload}
@@ -7428,11 +7465,13 @@ def distribute_cluster_update(cluster: Cluster, payload: dict[str, Any], source_
     agent_payload = payload.get("agent") if isinstance(payload.get("agent"), dict) else {}
     script_content = validate_script_install_payload(script_payload)
     _, agent_source = validate_agent_install_payload(agent_payload)
-    module_match = re.search(r'^VERSION\s*=\s*[\'"]([^\'"]+)[\'"]', agent_source, re.M)
-    ready_version = module_match.group(1) if module_match and re.search(
+    module_version = agent_version(agent_source)
+    ready_version = module_version if re.search(
         r'[\'"]cluster_version[\'"]\s*:\s*VERSION', agent_source) else ""
-    version_match = re.search(rb"V[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+", script_content)
-    lun_version = version_match.group().decode() if version_match else ""
+    lun_version = script_version(script_content)
+    if install_local:
+        guard_version("Lun", lun_version, cluster._lun_version())
+        guard_version("联邦组件", module_version, VERSION)
 
     excluded: set[str] = set()
     raw_exclude = payload.get("exclude", "")
@@ -7464,12 +7503,14 @@ def distribute_cluster_update(cluster: Cluster, payload: dict[str, Any], source_
                 )
             )
             if status:
+                guard_version("Lun", lun_version, str(status.get("lun_version") or ""))
+                guard_version("联邦组件", module_version, str(status.get("cluster_version") or ""))
                 cluster.upsert_node(status, role="federation" if cluster.is_federation() else "child")
             script_result = _action_result_payload(
-                send_action(cluster, node_id, "script.install", script_payload, timeout=180)
+                send_action(cluster, node_id, "script.install", script_payload, timeout=180, versions_checked=True)
             )
             agent_result = _action_result_payload(
-                send_action(cluster, node_id, "agent.install", agent_payload, timeout=180)
+                send_action(cluster, node_id, "agent.install", agent_payload, timeout=180, versions_checked=True)
             )
             if cluster.is_federation() and ready_version:
                 expected_sha = str(agent_payload["sha256"]) if 'cluster_source_sha256' in agent_source else ""
@@ -7481,14 +7522,13 @@ def distribute_cluster_update(cluster: Cluster, payload: dict[str, Any], source_
                 status = wait_for_member_update(cluster, node_id, ready_version, expected_sha)
                 cluster.upsert_node(status, role="federation")
             if re.search(rb"^LUN_SINGBOX_VERSION=[0-9.]+$", script_content, re.M):
-                # Use the legacy action so an older peer can invoke the updated
-                # script entry immediately after installing the new bundle.
+                # Only the newly loaded agent may run the unified runtime check.
                 core_result = _action_result_payload(
-                    send_action(cluster, node_id, "core.update", {"core": "singbox"}, timeout=360,
+                    send_action(cluster, node_id, "core.update", {"core": "bundle"}, timeout=960,
                                 coordinate_failures=False)
                 )
                 if core_result.get("returncode") != 0:
-                    raise ClusterError("该节点没有确认增强内核及多用户迁移完成")
+                    raise ClusterError("该节点没有确认 Xray、Sing-box 和多用户资料检查完成")
             results[number] = {
                 "status": "updated", "version": lun_version,
                 "script_sha256": script_result.get("sha256", ""),

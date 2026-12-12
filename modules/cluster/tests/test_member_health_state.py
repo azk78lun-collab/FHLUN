@@ -170,6 +170,42 @@ class MemberHealthTests(unittest.TestCase):
             with mock.patch.object(m, "mutual_request", return_value=result):
                 self.assertFalse(m.local_service_current(self.c))
 
+    def test_receiver_rejects_downgrade_before_writing_files(self):
+        def payload(content):
+            return {"content": base64.b64encode(content).decode(), "sha256": hashlib.sha256(content).hexdigest()}
+        target = self.c.root / "fixture_lun.sh"
+        new = '#!/usr/bin/env bash\necho "当前版本：V26.12.10.1"\n'.encode()
+        target.write_bytes(new)
+        with self.assertRaisesRegex(m.ClusterError, "降级"):
+            m.install_script_payload(self.c, target, payload(new.replace(b".10.1", b".9.9")))
+        self.assertEqual(target.read_bytes(), new)
+        agent = b'#!/usr/bin/env python3\nVERSION = "0.3.10"\n'
+        target.write_bytes(agent)
+        with mock.patch.object(m, "__file__", str(target)), self.assertRaisesRegex(m.ClusterError, "降级"):
+            m.install_agent_payload(payload(agent.replace(b"0.3.10", b"0.3.9")))
+        self.assertEqual(target.read_bytes(), agent)
+        self.assertFalse(target.with_name(target.name + ".cluster-backup").exists())
+
+    def test_direct_push_checks_version_even_for_old_receiver(self):
+        content = b'#!/usr/bin/env bash\n# V26.12.9.1\n'
+        payload = {"content": base64.b64encode(content).decode(), "sha256": hashlib.sha256(content).hexdigest()}
+        with mock.patch.object(m, "probe_federation_member", return_value={"lun_version": "V26.12.10.1"}), \
+                mock.patch.object(m, "member_request") as install:
+            with self.assertRaisesRegex(m.ClusterError, "降级"):
+                m.send_action(self.c, self.peer, "script.install", payload)
+            install.assert_not_called()
+
+    def test_bundle_action_runs_runtime_and_propagates_failures(self):
+        target = self.c.root / "fixture_lun.sh"
+        target.touch()
+        with mock.patch.dict(m.os.environ, {"LUN_SCRIPT": str(target)}), \
+                mock.patch.object(m, "push_snapshot") as publish, \
+                mock.patch.object(self.c, "_run", return_value=m.subprocess.CompletedProcess([], 1, "", "failed core")) as run:
+            with self.assertRaisesRegex(m.ClusterError, "failed core"):
+                m._execute_action_locked(self.c, "core.update", {"core": "bundle"}, {})
+            self.assertEqual(run.call_args.args[0], ["bash", str(target), "sync-runtime"])
+            publish.assert_not_called()
+
     def test_identical_agent_push_does_not_restart_or_create_backup(self):
         target = self.c.module / "fixture_agent.py"
         content = b'#!/usr/bin/env python3\nprint("same agent")\n'

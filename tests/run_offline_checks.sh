@@ -19,7 +19,7 @@ for suite in modules/multiuser/tests modules/cluster/tests modules/cdnopt/tests 
   python3 -B -m unittest discover -s "$suite" -p 'test_*.py' -v
 done
 for test in tests/test_startup_interpreter.sh tests/test_upgrade_bridge.sh tests/test_runtime_helpers.sh tests/test_acme_lifecycle.sh tests/test_optional_setup.sh tests/test_chain_ui.sh tests/test_core_bundle_update.sh tests/test_script_update.sh tests/test_menu_navigation.sh tests/test_banner.sh tests/test_snell.sh \
-    modules/cluster/tests/test_shell_integration.sh modules/cdnopt/tests/test_shell_integration.sh \
+    tests/test_subscription_ports.sh modules/cluster/tests/test_shell_integration.sh modules/cdnopt/tests/test_shell_integration.sh \
     modules/multiuser/tests/test_firewall_helpers.sh modules/multiuser/tests/test_nat_hopping.sh \
     modules/multiuser/tests/test_security_transaction.sh modules/multiuser/tests/test_bandwidth_ownership.sh \
     modules/multiuser/tests/test_shell_helpers.sh; do

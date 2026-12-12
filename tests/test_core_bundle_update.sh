@@ -15,7 +15,11 @@ LUN_MULTIUSER_GENERATION="singbox-$LUN_SINGBOX_VERSION"
 yellow_line(){ :; }; green_line(){ :; }; red_line(){ :; }; ui_title(){ :; }; ui_pause(){ :; }
 LOG="$TEMP/actions"
 touch "$LOG"
-core_update_digest(){ printf '%s' "${digest_value:-}"; }
+core_update_digest(){
+  if [[ -n $digest_value ]]; then printf '%s' "$digest_value"
+  elif [[ $1 == xray-* ]]; then printf 'sha256:%s' "$(sha256sum "$TEMP/candidate" | awk '{print $1}')"
+  fi
+}
 core_update_running(){ [[ $active == yes ]]; }
 core_update_restart(){ printf 'restart %s\n' "$1" >> "$LOG"; [[ $restart_ok == yes ]]; }
 xrestart(){ printf 'restore xray\n' >> "$LOG"; }
@@ -47,7 +51,13 @@ reset_case
 cp "$HOME/lun/xray" "$TEMP/candidate"
 active=yes
 update_installed_core xray
-[[ $(cat "$LOG") == 'download xray-amd64' ]]
+[[ ! -s $LOG ]]
+
+reset_case
+active=yes
+before=$(sha256sum "$HOME/lun/xray")
+if (download_core_asset(){ return 1; }; update_installed_core xray); then exit 1; fi
+[[ $(sha256sum "$HOME/lun/xray") == "$before" && ! -s $LOG ]]
 
 reset_case
 before=$(sha256sum "$HOME/lun/xray")
@@ -142,7 +152,7 @@ update_installed_core sing-box
   mkdir -p "$mu/data" "$pending_dir"
   printf 'fixture\n' > "$mu/config.json"
   printf 'fixture\n' > "$mu/data/lun.db"
-  printf '%s\n' '--staged-core-upgrade' > "$mu/lun_agent.py"
+  printf '%s\n' 'prepare-core-upgrade' > "$mu/lun_agent.py"
   update_installed_core(){ :; }
   # BusyBox flock accepts nonblocking FD locks, not util-linux's -w.
   flock(){ [[ "$*" == '-n 7' ]]; }
@@ -152,6 +162,7 @@ update_installed_core sing-box
   multiuser_service_stop(){ printf 'stop\n' >> "$LOG"; }
   multiuser_service_start(){ printf 'start\n' >> "$LOG"; }
   multiuser_cmd(){
+    if [[ $1 == prepare-core-upgrade ]]; then echo "${plan:-legacy}"; return; fi
     [[ $1 == security-rollback ]]
     printf 'rollback\n' >> "$LOG"
     rm -f "$pending_dir/state.json"
@@ -165,12 +176,21 @@ update_installed_core sing-box
   printf '{"core_upgrade_reset":true}\n' > "$pending_dir/state.json"
   sync_lun_runtime
   [[ $(cat "$LOG") == $'stop\nrollback\nstart\nnew migration' ]]
+  : > "$LOG"
+  plan=current
+  subscription_agent_enabled(){ return 1; }
+  touch "$HOME/lun-multiuser-backup-fresh.sqlite3"
+  sync_lun_runtime
+  [[ ! -s $LOG && -f "$HOME/lun-multiuser-backup-fresh.sqlite3" ]]
 )
 
 update_lun_script(){ printf 'script\n' >> "$LOG"; return "$script_rc"; }
+export HOME="$TEMP/no-modules"
+mkdir -p "$HOME/lun"
 cluster_update_from_installed_script(){ printf 'federation\n' >> "$LOG"; return "$cluster_rc"; }
 update_installed_core(){ printf '%s\n' "$1" >> "$LOG"; [[ $1 != "$fail_engine" ]]; }
-sync_lun_runtime(){ update_installed_core sing-box; }
+[[ $(sed -n '/^elif .* = "upx" /,/^elif .* = "ups" /p' "$ROOT/lun.sh") == *"update_installed_core xray"* ]]
+[[ $(sed -n '/^elif .* = "upx" /,/^elif .* = "ups" /p' "$ROOT/lun.sh") != *"kill "* ]]
 script_rc=0 cluster_rc=0 fail_engine=none
 : > "$LOG"
 update_local_lun_bundle
@@ -186,7 +206,7 @@ if update_local_lun_bundle; then exit 1; fi
 fail_engine=none cluster_rc=1
 : > "$LOG"
 if update_local_lun_bundle; then exit 1; fi
-[[ $(cat "$LOG") == $'script\nfederation\nxray' ]]
+[[ $(cat "$LOG") == $'script\nfederation' ]]
 cluster_rc=0
 output=$(service_update_menu <<< $'4\n0')
 [[ $output == *'同时检查 Xray / Sing-box'* ]]

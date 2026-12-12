@@ -1002,7 +1002,7 @@ class ClusterTestCase(unittest.TestCase):
                 _, node_id, action, parameters = args
                 if action == "core.update":
                     calls.append((node_id, action))
-                    self.assertEqual(parameters, {"core": "singbox"})
+                    self.assertEqual(parameters, {"core": "bundle"})
                     return {"result": {"returncode": 0}}
                 return fake_send(*args, **kwargs)
 
@@ -1010,6 +1010,13 @@ class ClusterTestCase(unittest.TestCase):
                 result = lun_cluster.distribute_cluster_update(first, {"script": runtime_payload, "agent": agent_payload})
             self.assertTrue(result["complete"])
             self.assertEqual(calls[-2:], [(remote_id, "agent.install"), (remote_id, "core.update")])
+            for newer in ({"lun_version": "V26.12.10.1"}, {"cluster_version": "99.1.1"}):
+                with mock.patch.object(lun_cluster, "send_action", return_value={
+                        "result": {**second.local_status(), **newer}}) as sender:
+                    result = lun_cluster.distribute_cluster_update(first, {"script": runtime_payload, "agent": agent_payload})
+                self.assertFalse(result["complete"])
+                self.assertIn("降级", str(result["failures"]))
+                self.assertEqual([call.args[2] for call in sender.call_args_list], ["status.refresh"])
         finally:
             first.close()
             second.close()
@@ -2846,7 +2853,7 @@ class ClusterTestCase(unittest.TestCase):
     @staticmethod
     def _update_payloads() -> tuple[dict[str, str], dict[str, str]]:
         script = b"#!/usr/bin/env bash\n# V26.8.8.3\nexit 0\n"
-        agent = b"#!/usr/bin/env python3\nVALUE = 1\n"
+        agent = f'#!/usr/bin/env python3\nVERSION = "{lun_cluster.VERSION}"\n'.encode()
 
         def payload(content: bytes) -> dict[str, str]:
             return {

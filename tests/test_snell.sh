@@ -21,7 +21,7 @@ export HOME="$tmp"
 mkdir -p "$HOME/lun/snell"
 for fn in protocol_label protocol_var protocol_capability_mark protocol_current_port \
   legacy_protocol_pick_state install_protocol_menu \
-  snell_public_port snell_service snell_apply_only firewall_append_port firewall_append_file \
+  mapped_public_port snell_service snell_apply_only firewall_append_port firewall_append_file \
   collect_lun_firewall_ports snell_show_sharing_status; do
   load_function "$fn"
 done
@@ -33,10 +33,10 @@ nat_mode=no
 [[ $(protocol_label 15) == 'Snell v6' && $(protocol_var 15) == snpt ]]
 [[ $(protocol_capability_mark 15 direct) == ✓ ]]
 for flag in cdn origin tunnel; do [[ $(protocol_capability_mark 15 "$flag") == — ]]; done
-[[ $(snell_public_port 25443) == 25443 ]]
+[[ $(mapped_public_port 25443) == 25443 ]]
 nat_mode=yes ptmap='55000-25443'
-[[ $(snell_public_port 25443) == 55000 ]]
-! snell_public_port 25444
+[[ $(mapped_public_port 25443) == 55000 ]]
+! mapped_public_port 25444
 
 # If OpenRC cannot stop our still-running service, do not report success.
 lun_has_systemd(){ return 1; }

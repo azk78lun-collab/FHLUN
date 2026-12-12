@@ -174,6 +174,28 @@ broken
         ], candidates, "client")
         self.assertEqual([item["ip"] for item in result], ["8.8.8.8", "1.1.1.1"])
 
+    def test_partial_loss_uses_all_attempts_and_successful_median(self):
+        item = {"ip": "1.1.1.1", "ip_type": "IPv4", "source": "fixture"}
+        settings = {"port": 443, "concurrency": 1, "timeout_ms": 800, "latency_max": 150,
+                    "speed_limit": 1, "download_bytes": 100000, "speed_timeout": 8}
+        job = MOD.VpsTestJob([item], settings)
+        samples = [(.02, b"", {}), TimeoutError("late"), (.04, b"", {"cf-ray": "x-TYO"})]
+        with mock.patch.object(MOD, "_tls_request", side_effect=samples) as probe, \
+             mock.patch.object(MOD, "_vps_probe_speed", return_value=(100, "")):
+            job.run()
+        self.assertEqual(probe.call_count, 3)
+        result = job.snapshot()["results"][0]
+        self.assertEqual((result["latency_ms"], result["loss_pct"], result["colo"]), (30, 33.3, "TYO"))
+        with mock.patch.object(MOD, "_tls_request", side_effect=TimeoutError("late")) as probe:
+            job = MOD.VpsTestJob([item], settings)
+            job.run()
+            self.assertEqual(probe.call_count, 3)
+            self.assertEqual(job.snapshot()["rows"][0]["loss_pct"], 100)
+        with mock.patch.object(MOD, "_tls_request", side_effect=InterruptedError()) as probe:
+            with self.assertRaises(InterruptedError):
+                MOD._vps_probe_latency(item, 443, 1, 3, threading.Event())
+            self.assertEqual(probe.call_count, 1)
+
     def test_vps_job_has_separate_results(self):
         candidates = [
             {"ip": "1.1.1.1", "ip_type": "IPv4", "source": "A", "port": 0},
@@ -182,7 +204,7 @@ broken
         settings = {"port": 443, "concurrency": 2, "timeout_ms": 800, "latency_max": 150,
                     "speed_limit": 2, "download_bytes": 100000, "speed_timeout": 8}
         job = MOD.VpsTestJob(candidates, settings)
-        with mock.patch.object(MOD, "_vps_probe_latency", side_effect=[(20, "SJC"), (40, "LAX")]), \
+        with mock.patch.object(MOD, "_vps_probe_latency", side_effect=[(20, "SJC", 0), (40, "LAX", 0)]), \
              mock.patch.object(MOD, "_vps_probe_speed", side_effect=[(100, "SJC"), (200, "LAX")]):
             job.run()
         snap = job.snapshot()

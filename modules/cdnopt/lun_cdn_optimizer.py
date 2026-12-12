@@ -32,7 +32,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-VERSION = "2.0.7"
+VERSION = "2.0.8"
 APPLY_TIMEOUT = 90
 RESULT_GRACE = 18
 MAX_SOURCE_BYTES = 1024 * 1024
@@ -390,15 +390,27 @@ def _tls_request(address, port, path, timeout, read_limit=0, *, cancel_event=Non
 def _vps_probe_latency(candidate, port, timeout, attempts, cancel_event):
     values = []
     headers = {}
+    last_error = None
     for _ in range(attempts):
         if cancel_event.is_set():
             raise InterruptedError("cancelled")
-        elapsed, _, headers = _tls_request(candidate["ip"], port, "/__down?bytes=0", timeout,
-                                          cancel_event=cancel_event)
+        try:
+            elapsed, _, headers = _tls_request(candidate["ip"], port, "/__down?bytes=0", timeout,
+                                              cancel_event=cancel_event)
+        except InterruptedError:
+            raise
+        except (OSError, http.client.HTTPException) as error:
+            last_error = error
+            continue
         values.append(elapsed * 1000)
+    if cancel_event.is_set():
+        raise InterruptedError("cancelled")
+    if not values:
+        raise OSError(f"全部 {attempts} 次延迟探测失败：{last_error}")
     ray = headers.get("cf-ray", "")
     colo = ray.rsplit("-", 1)[-1] if "-" in ray else ""
-    return round(statistics.median(values), 1), colo[:16]
+    loss = round(100 * (attempts - len(values)) / attempts, 1)
+    return round(statistics.median(values), 1), colo[:16], loss
 
 
 def _vps_probe_speed(candidate, port, timeout, download_bytes, cancel_event):
@@ -455,9 +467,9 @@ class VpsTestJob:
                 if port == 0:
                     port = random.choice(CF_HTTPS_PORTS)
                 try:
-                    latency, colo = _vps_probe_latency(candidate, port, timeout, 3, self.cancel_event)
+                    latency, colo, loss = _vps_probe_latency(candidate, port, timeout, 3, self.cancel_event)
                     row = {**candidate, "port": port, "latency_ms": latency, "speed_mbps": 0,
-                           "loss_pct": 0, "colo": colo, "country": "", "status": "延迟完成"}
+                           "loss_pct": loss, "colo": colo, "country": "", "status": "延迟完成"}
                 except InterruptedError:
                     return None
                 except Exception as error:  # network failures are expected data
@@ -543,7 +555,7 @@ PAGE = r'''<!doctype html>
 <footer class="foot">候选数据默认来自 <a href="https://github.com/DustinWin/BestCF" target="_blank" rel="noopener">DustinWin/BestCF</a>，VPS 测速使用 <a href="https://github.com/cloudflare/speedtest" target="_blank" rel="noopener">Cloudflare Speedtest</a> 端点；客户端探测兼容 BestCF/HiDNS 方案。测试结果只代表当时线路质量。</footer>
 </main><script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const state={cfg:null,candidates:[],client:[],vps:[],vpsRows:[],selected:new Set(),retained:new Set(),cancelled:false,controllers:new Set(),preview:null,helper:null,helperIp:null,clientIp:null,clientMeta:null,defaulted:false};
+const state={cfg:null,clientPorts:new Map(),candidates:[],client:[],vps:[],vpsRows:[],selected:new Set(),retained:new Set(),cancelled:false,controllers:new Set(),preview:null,helper:null,helperIp:null,clientIp:null,clientMeta:null,defaulted:false};
 const helpers=['bestcf.cmliussss.hidns.vip','ns.psb.kdns.fr'];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const route=s=>location.pathname.replace(/\/$/,'')+'/'+s;
@@ -563,11 +575,21 @@ async function pool(items,concurrency,fn,onProgress){let next=0,done=0;async fun
 function settings(){return{limit:num('#limit',1,4096),top:num('#top',1,50),port:num('#port',-1,65535),latencyMax:num('#latencyMax',1,3000),speedMin:num('#speedMin',.1,10000),clientConcurrency:num('#clientConcurrency',1,32),vpsConcurrency:num('#vpsConcurrency',1,16),timeoutMs:num('#timeoutMs',100,10000),speedLimit:num('#speedLimit',1,100),downloadBytes:Math.round(num('#downloadMb',.1,20)*1e6),speedTimeout:num('#speedTimeout',2,30)}}
 function updateTraffic(){try{const s=settings(),mb=(s.speedLimit*s.downloadBytes/1e6).toFixed(0);$('#traffic').textContent=`预计上限：客户端约 ${mb} MB + VPS约 ${mb} MB；实际仅对低延迟候选测速。`}catch(e){}}
 function sourceText(meta){const t=meta.fetched_at?new Date(meta.fetched_at*1000).toLocaleString():'未知';return `${meta.name||'-'} · ${meta.cached?'缓存':'实时'} · ${t}`}
-function updateCandidates(data){state.candidates=data.candidates||[];state.client=[];state.vps=[];state.vpsRows=[];state.helper=null;state.helperIp=null;state.clientIp=state.cfg.client_ip||null;state.clientMeta=null;state.preview=null;$('#clientIp').textContent=state.clientIp?`${state.clientIp} / 页面连接`:'等待客户端测试';$('#networkNotice').textContent=`页面连接 IP：${state.cfg.client_ip||'未知'}。客户端测速请求由当前浏览器发出；系统代理开启时显示并测试的是代理出口。`;$('#previewBox').classList.remove('show');$('#applyResult').style.display='none';$('#candidateSummary').textContent=`${state.candidates.length} 个候选` ;$('#sourceState').textContent=data.source.cached?'使用最近缓存':'实时数据';$('#sourceState').className=data.source.cached?'warn':'ok';$('#sourceMeta').textContent=sourceText(data.source);renderAll()}
+function updateCandidates(data){state.candidates=data.candidates||[];state.clientPorts.clear();state.client=[];state.vps=[];state.vpsRows=[];state.helper=null;state.helperIp=null;state.clientIp=state.cfg.client_ip||null;state.clientMeta=null;state.preview=null;$('#clientIp').textContent=state.clientIp?`${state.clientIp} / 页面连接`:'等待客户端测试';$('#networkNotice').textContent=`页面连接 IP：${state.cfg.client_ip||'未知'}。客户端测速请求由当前浏览器发出；系统代理开启时显示并测试的是代理出口。`;$('#previewBox').classList.remove('show');$('#applyResult').style.display='none';$('#candidateSummary').textContent=`${state.candidates.length} 个候选` ;$('#sourceState').textContent=data.source.cached?'使用最近缓存':'实时数据';$('#sourceState').className=data.source.cached?'warn':'ok';$('#sourceMeta').textContent=sourceText(data.source);renderAll()}
 async function refresh(manual=''){try{setGlobal('正在刷新候选库…');const d=await post('import',manual?{manual,limit:settings().limit}:{source_key:$('#source').value,limit:settings().limit});updateCandidates(d);const kept=finalIps().size?`，已保留 ${finalIps().size} 个勾选 IP`:'';setGlobal(`已载入 ${d.candidates.length} 个候选${kept}。`,'ok')}catch(e){setGlobal(e.message,'bad')}}
 function setGlobal(text,cls=''){const el=$('#globalStatus');el.textContent=text;el.className=cls}
 function encodeIp(ip){return ip.includes(':')?ip.toLowerCase().replaceAll(':','-'):ip.split('.').map(x=>(+x).toString(16).padStart(2,'0')).join('').toUpperCase()}
-function candidatePort(c){const selected=settings().port;return c.port||(selected===-1?state.cfg.test_port:selected)||443}
+function candidatePort(c){
+  if(c.port)return c.port;
+  const selected=settings().port;
+  if(selected!==0)return selected===-1?state.cfg.test_port:selected;
+  const ports=state.cfg.https_ports;
+  if(!state.clientPorts.has(c.ip))state.clientPorts.set(c.ip,ports[Math.floor(Math.random()*ports.length)]);
+  return state.clientPorts.get(c.ip);
+}
+function automaticSelection(rows,s){
+  return rows.filter(x=>!x.direct_only&&x.latency_ms>0&&x.latency_ms<=s.latencyMax&&x.speed_mbps>=s.speedMin).slice(0,s.top);
+}
 function probeUrl(c,helper,path,extra={}){const q=new URLSearchParams({_t:Date.now(),...extra});return `https://${encodeIp(c.ip)}.${helper}:${candidatePort(c)}/${path}?${q}`}
 function directProbeUrl(c){const host=c.ip.includes(':')?`[${c.ip}]`:c.ip;return `http://${host}:80/cdn-cgi/trace?_t=${Date.now()}`}
 function metaIp(meta){return String(meta?.ip||meta?.clientIp||meta?.client_ip||'').trim()}
@@ -615,9 +637,9 @@ async function clientSpeed(row,s){
   return{...row,speed_mbps:bytes*8/Math.max(.001,(performance.now()-started)/1000)/1e6,
     direct_only:false,probe_protocol:'https',status:'测速完成'};
 }
-async function runClient(s){$('#clientStatus').textContent='客户端：并发检查测速线路…';state.clientIp=state.cfg.client_ip||state.clientIp;try{await chooseHelper(s)}catch(e){$('#clientStatus').innerHTML=`客户端：<span class="warn">${esc(e.message)}</span>`}const rows=new Map(state.candidates.map(c=>[c.ip,{...c,port:candidatePort(c),status:'等待'}]));state.client=[];const latency=[];await pool(state.candidates,s.clientConcurrency,async c=>{rows.set(c.ip,{...rows.get(c.ip),status:'延迟测试'});try{const r=await clientLatency(c,s);latency.push(r);rows.set(c.ip,r)}catch(e){rows.set(c.ip,{...rows.get(c.ip),status:'失败',loss_pct:100})}},(d,t)=>{$('#clientBar').style.width=`${d/t*70}%`;$('#clientStatus').textContent=`客户端：并发 ${s.clientConcurrency} · 延迟 ${d}/${t}`;if(d%10===0||d===t){state.client=[...rows.values()];renderList('client')}});if(state.cancelled)return;if(!latency.length)throw Error('浏览器未能直连任何候选 IP；请检查系统代理、广告拦截或本地防火墙');const finalists=latency.filter(x=>!x.direct_only&&x.latency_ms<=s.latencyMax).sort((a,b)=>a.latency_ms-b.latency_ms).slice(0,s.speedLimit);await pool(finalists,s.clientConcurrency,async row=>{rows.set(row.ip,{...row,status:'带宽测试'});try{rows.set(row.ip,await clientSpeed(row,s))}catch(e){rows.set(row.ip,{...row,status:'HTTPS延迟通过·带宽未测',speed_mbps:0})}},(d,t)=>{$('#clientBar').style.width=`${70+(t?d/t*30:30)}%`;$('#clientStatus').textContent=`客户端：并发 ${s.clientConcurrency} · 带宽 ${d}/${t}`;state.client=[...rows.values()];renderList('client')});state.client=[...rows.values()].filter(x=>x.latency_ms>0&&x.status!=='失败').sort((a,b)=>(b.speed_mbps||0)-(a.speed_mbps||0)||a.latency_ms-b.latency_ms);await post('client-results',{client_ip:state.clientIp,measurements:state.client});if(!state.defaulted){const fast=state.client.filter(x=>x.latency_ms<=s.latencyMax&&x.speed_mbps>=s.speedMin),usable=fast.length?fast:state.client.filter(x=>x.latency_ms<=s.latencyMax).sort((a,b)=>a.latency_ms-b.latency_ms);usable.slice(0,s.top).forEach(x=>state.selected.add(x.ip));state.defaulted=true}const speedCount=state.client.filter(x=>x.speed_mbps>0).length,directCount=state.client.length-speedCount;$('#clientBar').style.width='100%';$('#clientStatus').textContent=`客户端：完成，带宽结果 ${speedCount} 个，仅延迟/HTTP探测结果 ${directCount} 个（出口 ${state.clientIp}）`;renderAll()}
+async function runClient(s){$('#clientStatus').textContent='客户端：并发检查测速线路…';state.clientIp=state.cfg.client_ip||state.clientIp;try{await chooseHelper(s)}catch(e){$('#clientStatus').innerHTML=`客户端：<span class="warn">${esc(e.message)}</span>`}const rows=new Map(state.candidates.map(c=>[c.ip,{...c,port:candidatePort(c),status:'等待'}]));state.client=[];const latency=[];await pool(state.candidates,s.clientConcurrency,async c=>{rows.set(c.ip,{...rows.get(c.ip),status:'延迟测试'});try{const r=await clientLatency(c,s);latency.push(r);rows.set(c.ip,r)}catch(e){rows.set(c.ip,{...rows.get(c.ip),status:'失败',loss_pct:100})}},(d,t)=>{$('#clientBar').style.width=`${d/t*70}%`;$('#clientStatus').textContent=`客户端：并发 ${s.clientConcurrency} · 延迟 ${d}/${t}`;if(d%10===0||d===t){state.client=[...rows.values()];renderList('client')}});if(state.cancelled)return;if(!latency.length)throw Error('浏览器未能直连任何候选 IP；请检查系统代理、广告拦截或本地防火墙');const finalists=latency.filter(x=>!x.direct_only&&x.latency_ms<=s.latencyMax).sort((a,b)=>a.latency_ms-b.latency_ms).slice(0,s.speedLimit);await pool(finalists,s.clientConcurrency,async row=>{rows.set(row.ip,{...row,status:'带宽测试'});try{rows.set(row.ip,await clientSpeed(row,s))}catch(e){rows.set(row.ip,{...row,status:'HTTPS延迟通过·带宽未测',speed_mbps:0})}},(d,t)=>{$('#clientBar').style.width=`${70+(t?d/t*30:30)}%`;$('#clientStatus').textContent=`客户端：并发 ${s.clientConcurrency} · 带宽 ${d}/${t}`;state.client=[...rows.values()];renderList('client')});state.client=[...rows.values()].filter(x=>x.latency_ms>0&&x.status!=='失败').sort((a,b)=>(b.speed_mbps||0)-(a.speed_mbps||0)||a.latency_ms-b.latency_ms);await post('client-results',{client_ip:state.clientIp,measurements:state.client});if(!state.defaulted){const picks=automaticSelection(state.client,s);picks.forEach(x=>state.selected.add(x.ip));state.defaulted=picks.length>0}const speedCount=state.client.filter(x=>x.speed_mbps>0).length,directCount=state.client.length-speedCount;$('#clientBar').style.width='100%';$('#clientStatus').textContent=`客户端：完成，带宽结果 ${speedCount} 个，仅延迟/HTTP探测结果 ${directCount} 个（出口 ${state.clientIp}）`;renderAll()}
 async function runVps(s){await post('vps-test/start',{port:s.port===-1?state.cfg.test_port:s.port,concurrency:s.vpsConcurrency,timeout_ms:s.timeoutMs,latency_max:s.latencyMax,speed_limit:s.speedLimit,download_bytes:s.downloadBytes,speed_timeout:s.speedTimeout});while(!state.cancelled){const d=await api('vps-test/status');state.vps=d.results||[];state.vpsRows=d.rows||[];const pct=d.total?d.done/d.total*100:0;$('#vpsBar').style.width=`${pct}%`;$('#vpsStatus').textContent=`VPS：${d.stage} ${d.done}/${d.total}`;renderList('vps');if(['complete','failed','cancelled'].includes(d.state)){if(d.state==='failed')$('#vpsStatus').innerHTML=`VPS：<span class="bad">${esc(d.error||'失败')}</span>`;else if(d.state==='complete'){$('#vpsBar').style.width='100%';$('#vpsStatus').textContent=`VPS：完成，${state.vps.length} 个带宽结果`}return}await new Promise(r=>setTimeout(r,450))}}
-async function start(){let s;try{s=settings()}catch(e){setGlobal(e.message,'bad');return}state.cancelled=false;state.controllers.forEach(c=>c.abort());state.controllers.clear();state.client=[];state.vps=[];state.vpsRows=[];state.helper=null;state.helperIp=null;state.clientIp=state.cfg.client_ip||null;state.clientMeta=null;state.preview=null;$('#clientIp').textContent=state.clientIp?`${state.clientIp} / 页面连接`:'正在确认实际测速出口…';$('#previewBox').classList.remove('show');$('#applyResult').style.display='none';$('#start').disabled=true;$('#stop').disabled=false;setGlobal(`双向测试运行中；客户端并发 ${s.clientConcurrency}，VPS 并发 ${s.vpsConcurrency}，两榜独立、不做隐藏加权。`);const results=await Promise.allSettled([runClient(s),runVps(s)]);if(!state.cancelled){const failures=results.filter(x=>x.status==='rejected');if(failures.length===2)setGlobal('客户端和 VPS 测试均失败，请检查网络与端口。','bad');else if(failures.length)setGlobal(`一侧测试失败：${failures[0].reason?.message||'未知错误'}；另一侧结果仍可选择。`,'warn');else setGlobal('双向测试完成，已勾选项保持不变，可跨榜继续选择。','ok')}$('#start').disabled=false;$('#stop').disabled=true;renderAll()}
+async function start(){let s;try{s=settings()}catch(e){setGlobal(e.message,'bad');return}state.clientPorts.clear();state.cancelled=false;state.controllers.forEach(c=>c.abort());state.controllers.clear();state.client=[];state.vps=[];state.vpsRows=[];state.helper=null;state.helperIp=null;state.clientIp=state.cfg.client_ip||null;state.clientMeta=null;state.preview=null;$('#clientIp').textContent=state.clientIp?`${state.clientIp} / 页面连接`:'正在确认实际测速出口…';$('#previewBox').classList.remove('show');$('#applyResult').style.display='none';$('#start').disabled=true;$('#stop').disabled=false;setGlobal(`双向测试运行中；客户端并发 ${s.clientConcurrency}，VPS 并发 ${s.vpsConcurrency}，两榜独立、不做隐藏加权。`);const results=await Promise.allSettled([runClient(s),runVps(s)]);if(!state.cancelled){const failures=results.filter(x=>x.status==='rejected');if(failures.length===2)setGlobal('客户端和 VPS 测试均失败，请检查网络与端口。','bad');else if(failures.length)setGlobal(`一侧测试失败：${failures[0].reason?.message||'未知错误'}；另一侧结果仍可选择。`,'warn');else setGlobal('双向测试完成，仅自动勾选延迟和带宽达标的 HTTPS 地址；可跨榜手动选择。','ok')}$('#start').disabled=false;$('#stop').disabled=true;renderAll()}
 async function stop(){state.cancelled=true;state.controllers.forEach(c=>c.abort());state.controllers.clear();try{await post('vps-test/cancel',{})}catch(e){}$('#stop').disabled=true;$('#start').disabled=false;setGlobal('测试已停止；已有成功结果仍可使用。','warn')}
 function visibleRows(kind){const source=kind==='client'?state.client:(state.vps.length?state.vps:state.vpsRows);const search=$(`#${kind}Search`).value.toLowerCase(),family=$(`#${kind}Family`).value,sort=$(`#${kind}Sort`).value;return source.filter(x=>(!family||x.ip_type===family)&&(!search||`${x.ip} ${x.source} ${x.colo} ${x.country}`.toLowerCase().includes(search))).sort((a,b)=>sort==='latency'?(a.latency_ms||1e9)-(b.latency_ms||1e9):((b.speed_mbps||0)-(a.speed_mbps||0)||(a.latency_ms||1e9)-(b.latency_ms||1e9)))}
 function renderList(kind){const rows=visibleRows(kind),body=$(`#${kind}Rows`);if(!rows.length){body.innerHTML='<tr><td colspan="11" class="empty">暂无结果</td></tr>';return}body.innerHTML=rows.map(x=>{const checked=state.selected.has(x.ip),success=x.latency_ms>0&&x.status!=='失败',speed=x.speed_mbps>0;return `<tr class="${checked?'selected-row':''}"><td><input class="check result-check" data-ip="${esc(x.ip)}" type="checkbox" ${checked?'checked':''} ${success?'':'disabled'}></td><td class="ip">${esc(x.ip)}</td><td>${esc(x.ip_type)}</td><td title="${esc(x.source)}">${esc(x.source)}</td><td>${x.port||'-'}</td><td>${esc(x.colo||'-')}</td><td>${x.latency_ms?x.latency_ms.toFixed(0)+' ms':'-'}</td><td>${Number.isFinite(x.loss_pct)?x.loss_pct.toFixed(0)+'%':'-'}</td><td>${speed?x.speed_mbps.toFixed(1)+' Mbps':'未测'}</td><td class="status">${success?`<span class="pill">${x.direct_only?esc(x.status||'HTTP 80 可达·HTTPS未验证'):(speed?'测速成功':'HTTPS延迟通过')}</span>`:esc(x.status||'-')}</td><td><button class="retry" data-kind="${kind}" data-ip="${esc(x.ip)}">重测</button></td></tr>`}).join('');body.querySelectorAll('.result-check').forEach(el=>el.onchange=()=>{el.checked?state.selected.add(el.dataset.ip):state.selected.delete(el.dataset.ip);state.preview=null;$('#previewBox').classList.remove('show');$('#applyResult').style.display='none';renderAll()});body.querySelectorAll('.retry').forEach(el=>el.onclick=()=>retryOne(el.dataset.kind,el.dataset.ip,el))}
@@ -774,6 +796,7 @@ class OptimizerHandler(BaseHTTPRequestHandler):
                 "latency_max": self.server.latency_max,
                 "speed_min": self.server.speed_min,
                 "test_port": self.server.test_port,
+                "https_ports": list(CF_HTTPS_PORTS),
                 "client_ip": str(self.client_address[0]),
                 "vps": dict(self.server.vps_meta),
                 "defaults": {"candidate_limit": self.server.candidate_limit, "client_concurrency": 16,
@@ -932,10 +955,10 @@ class OptimizerHandler(BaseHTTPRequestHandler):
         download_bytes = _bounded(request.get("download_bytes"), 5_000_000, 100_000, 20_000_000, "下载字节", True)
         speed_timeout = _bounded(request.get("speed_timeout"), 8, 2, 30, "带宽超时", True)
         cancel_event = threading.Event()
-        latency, colo = _vps_probe_latency(candidate, port, timeout, 3, cancel_event)
+        latency, colo, loss = _vps_probe_latency(candidate, port, timeout, 3, cancel_event)
         speed, speed_colo = _vps_probe_speed(candidate, port, speed_timeout, download_bytes, cancel_event)
         row = _validate_measurements([{**candidate, "port": port, "latency_ms": latency,
-            "speed_mbps": speed, "loss_pct": 0, "colo": speed_colo or colo}], self.server.candidates, "vps")[0]
+            "speed_mbps": speed, "loss_pct": loss, "colo": speed_colo or colo}], self.server.candidates, "vps")[0]
         with self.server.lock:
             self.server.vps_retry_results = [item for item in self.server.vps_retry_results if item["ip"] != address]
             self.server.vps_retry_results.append(row)

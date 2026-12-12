@@ -30,6 +30,25 @@ function stalled(ctx) {
   }) } });
 }
 async function main() {
+  const params = { port: 0, latencyMax: 150, speedMin: 80, top: 5 };
+  const selection = vm.createContext({ settings: () => params, state: {
+    cfg: { test_port: 2053, https_ports: [443, 8443] }, clientPorts: new Map(),
+  } });
+  vm.runInContext(['candidatePort', 'automaticSelection'].map(extract).join('\n'), selection);
+  vm.runInContext('Math.random = () => .99', selection);
+  const candidate = {ip: 'fixture', port: 0};
+  assert.equal(selection.candidatePort(candidate), 8443);
+  vm.runInContext('Math.random = () => 0', selection);
+  assert.equal(selection.candidatePort(candidate), 8443);
+  selection.state.clientPorts.clear();
+  assert.equal(selection.candidatePort(candidate), 443);
+  params.port = -1;
+  assert.equal(selection.candidatePort(candidate), 2053);
+  assert.equal(selection.candidatePort({...candidate, port: 2087}), 2087);
+  const slow = {ip: 'slow', latency_ms: 20, speed_mbps: 1};
+  const fallback = {ip: 'http', latency_ms: 10, speed_mbps: 0, direct_only: true};
+  assert.equal(selection.automaticSelection([fallback, slow], params).length, 0);
+  assert.equal(selection.automaticSelection([fallback, {...slow, speed_mbps: 100}], params).length, 1);
   let ctx = context(); stalled(ctx);
   const started = Date.now();
   await assert.rejects(ctx.clientSpeed({ helper: 'test' }, { downloadBytes: 1024, speedTimeout: .03 }), /超时|取消/);

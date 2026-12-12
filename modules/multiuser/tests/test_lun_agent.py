@@ -1093,7 +1093,39 @@ rules:
         self.assertEqual(states, {"xray": {"manager": "systemd", "active": True},
                                   "singbox": {"manager": "systemd", "active": False}})
 
+    def legacy_upgrade_fixture(self):
+        config = self.agent.load_config()
+        config.pop("user_data_generation", None)
+        config["version"] = "0.4.3"
+        self.agent.save_config(config)
+        self.assertEqual(self.agent.prepare_core_upgrade(), "legacy")
+
+    def test_fresh_and_unmarked_current_install_keeps_users_and_backups(self):
+        config = self.agent.load_config()
+        self.assertEqual(config["user_data_generation"], lun_agent.USER_DATA_GENERATION)
+        device = self.add_user("fresh-install")
+        backup = self.agent.backup_database()
+        for version in ("0.4.4", "0.4.5", lun_agent.VERSION):
+            self.agent.save_config(dict(config, version=version, user_data_generation=""))
+            self.assertEqual(self.agent.prepare_core_upgrade(), "current")
+            self.agent.reset_for_core_upgrade(lun_agent.USER_DATA_GENERATION)
+            saved = self.agent.load_config()
+            self.assertEqual(saved["user_data_generation"], lun_agent.USER_DATA_GENERATION)
+            self.assertEqual(saved["legacy_token"], config["legacy_token"])
+            self.assertIsNotNone(self.agent.find_device_by_token(device["token"])[0])
+            self.assertTrue(backup.is_file())
+            self.assertFalse(self.agent.security_pending.exists())
+
+    def test_unknown_data_generation_never_authorizes_reset(self):
+        config = self.agent.load_config()
+        for fields in ({"user_data_generation": "future"}, {"version": "?", "user_data_generation": ""}):
+            self.agent.save_config(dict(config, **fields))
+            with self.assertRaises(lun_agent.AgentError):
+                self.agent.reset_for_core_upgrade(lun_agent.USER_DATA_GENERATION)
+            self.assertEqual(self.agent.load_config(), dict(config, **fields))
+
     def test_core_upgrade_reset_rolls_back_then_removes_old_accounts_and_backups_once(self):
+        self.legacy_upgrade_fixture()
         device = self.add_user()
         previous_token = self.agent.load_config()["legacy_token"]
         backup = self.agent.backup_database()
@@ -1125,6 +1157,7 @@ rules:
             "SELECT id FROM devices WHERE token=?", (fresh["token"],)).fetchone())
 
     def test_core_upgrade_reset_preserves_ordinary_subscription_only_identity(self):
+        self.legacy_upgrade_fixture()
         config = self.agent.load_config()
         config.update(enabled=False, subscription_only=True)
         self.agent.save_config(config)
@@ -1133,6 +1166,7 @@ rules:
         self.assertEqual(self.agent.load_config()["user_data_generation"], lun_agent.USER_DATA_GENERATION)
 
     def test_core_upgrade_port_relocation_is_staged_and_rolls_back(self):
+        self.legacy_upgrade_fixture()
         previous = self.agent.load_config()
         self.agent.defer_security_commit = True
         with self.assertRaisesRegex(lun_agent.AgentError, "没有待验证"):
@@ -1153,6 +1187,7 @@ rules:
             self.assertEqual(self.agent.load_config()[field], previous[field])
 
     def test_core_upgrade_reset_does_not_start_previously_inactive_core(self):
+        self.legacy_upgrade_fixture()
         with mock.patch.object(self.agent, "_security_service_states", return_value={
             "xray": {"manager": "systemd", "active": True},
             "singbox": {"manager": "systemd", "active": False}}), \
@@ -1337,6 +1372,17 @@ rules:
         self.assertEqual(response.status, 200)
         self.assertEqual(response.wfile.getvalue(), payload)
         refresh.assert_called_once_with(token)
+
+    def test_empty_subscription_not_ready_for_head_or_get(self):
+        token = self.agent.load_config()["legacy_token"]
+        (self.root / "jhsub.txt").write_bytes(b" \n")
+        self.agent.render_all_subscriptions()
+        cluster, name, _ = self.add_cluster_subscription(payload=b"")
+        with mock.patch.object(self.agent, "refresh_cluster_subscription_async") as refresh:
+            for body in (False, True):
+                for identity in (cluster, token):
+                    self.assertEqual(self.serve_subscription(identity, name, body).status, 503)
+            refresh.assert_called_once_with(cluster)
 
     def test_subscription_only_serve_skips_core_reconcile_and_maintenance(self):
         config = self.agent.load_config()

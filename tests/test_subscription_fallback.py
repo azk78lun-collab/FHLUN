@@ -1,5 +1,6 @@
 import ast
 import http.client
+import json
 import pathlib
 import re
 import socket
@@ -67,6 +68,25 @@ class SubscriptionFallbackTests(unittest.TestCase):
         self.assertGreater(int(headers['Content-Length']), 0)
         for path in ('/', '/test-subscription-token/', '/wrong/jhsub.txt', '/test-subscription-token/subtoken.log', '/test-subscription-token/../subtoken.log', '/test-subscription-token/%2e%2e%2fsubtoken.log'):
             self.assertEqual(self.request(path)[0], 404, path)
+
+    def test_empty_file_is_not_ready(self):
+        (self.root / 'jhsub.txt').write_bytes(b'')
+        for method in ('HEAD', 'GET'):
+            self.assertEqual(self.request('/test-subscription-token/jhsub.txt', method)[0], 503)
+
+    def test_upgrade_probe_rejects_http_200_without_subscription(self):
+        code = SCRIPT.read_text(encoding='utf-8').split('multiuser_upgrade_subscription_ready(){', 1)[1]
+        code = code.split("<<'PY'\n", 1)[1].split('\nPY\n', 1)[0]
+        config = self.root / 'config.json'
+        config.write_text(json.dumps(dict(bind='127.0.0.1', port=self.port, scheme='http',
+                                          legacy_token='test-subscription-token')))
+        def probe():
+            return subprocess.run([sys.executable, '-c', 'import time; time.sleep=lambda _:None\n' + code,
+                                   str(config)], timeout=8).returncode
+        self.assertEqual(probe(), 0)
+        (self.root / 'jhsub.txt').write_bytes(b' \n')
+        self.assertEqual(self.request('/test-subscription-token/jhsub.txt')[0], 200)
+        self.assertEqual(probe(), 1)
 
     def test_slow_connection_does_not_block_subscription(self):
         with socket.create_connection(('127.0.0.1', self.port), timeout=2) as slow:

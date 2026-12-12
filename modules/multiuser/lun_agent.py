@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-VERSION = "0.4.5"
+VERSION = "0.4.6"
 USER_DATA_GENERATION = "singbox-1.14.4"
 IDENTITY_FILES = ("uuid", "jhsub.txt", "clmi.yaml", "sbox.json")
 PROTOCOLS = (
@@ -1182,7 +1182,7 @@ class Agent:
         previous = self.load_config() if self.config_path.is_file() else {}
         return {
             "version": VERSION,
-            "user_data_generation": previous.get("user_data_generation", ""),
+            "user_data_generation": previous.get("user_data_generation", USER_DATA_GENERATION),
             "enabled": enabled,
             "subscription_only": subscription_only,
             "bind": args.bind,
@@ -1603,13 +1603,40 @@ class Agent:
             if backup != current:
                 backup.unlink(missing_ok=True)
 
+    @staticmethod
+    def _core_upgrade_state(config: dict[str, Any]) -> str:
+        generation = config.get("user_data_generation", "")
+        if generation == USER_DATA_GENERATION:
+            return "current"
+        version = str(config.get("version", ""))
+        if generation != "" or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise AgentError("无法确认多用户资料版本，已保留原账号和备份")
+        # 0.4.4/5 wrote an empty marker even on brand new installations.
+        # Only a positively identified pre-migration config permits deletion.
+        parts = tuple(map(int, version.split(".")))
+        if parts >= (0, 4, 4):
+            return "unmarked"
+        if parts[0] == 0 and "user_data_generation" not in config:
+            return "legacy"
+        raise AgentError("多用户资料标记与版本不一致，已保留原账号和备份")
+
+    def prepare_core_upgrade(self) -> str:
+        with FileLock(self.lock_path):
+            config = self.load_config()
+            state = self._core_upgrade_state(config)
+            if state == "unmarked":
+                config["user_data_generation"] = USER_DATA_GENERATION
+                self.save_config(config)
+                return "current"
+            return state
+
     def reset_for_core_upgrade(self, generation: str) -> None:
         """Recreate just the local service identity, invalidating every old user subscription."""
         if generation != USER_DATA_GENERATION:
             raise AgentError("未知的多用户数据迁移版本")
         with FileLock(self.lock_path):
             config = self.load_config()
-            if config.get("user_data_generation") == generation:
+            if self._core_upgrade_state(config) != "legacy":
                 return
             keep_local = bool(config.get("subscription_only")) and not config.get("enabled")
             tokens = {str(row[0]) for row in self.db.connection.execute(
@@ -3439,6 +3466,11 @@ class SubscriptionHandler(http.server.BaseHTTPRequestHandler):
         cluster_target = agent.cluster_subscription_path(token, filename)
         if cluster_target is not None:
             payload = cluster_target.read_bytes()
+            if not payload.strip():
+                self.send_error(503, "Subscription not ready")
+                if send_body:
+                    agent.refresh_cluster_subscription_async(token)
+                return
             content_type = {"jhsub.txt": "text/plain", "clmi.yaml": "text/yaml", "sbox.json": "application/json"}[filename]
             self.send_response(200)
             self.send_header("Content-Type", f"{content_type}; charset=utf-8")
@@ -3463,6 +3495,9 @@ class SubscriptionHandler(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
             return
         payload = target.read_bytes()
+        if not payload.strip():
+            self.send_error(503, "Subscription not ready")
+            return
         info = agent.subscription_info(device)
         content_type = {"jhsub.txt": "text/plain", "clmi.yaml": "text/yaml", "sbox.json": "application/json"}[filename]
         self.send_response(200)
@@ -3728,6 +3763,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("apply")
     sub.add_parser("maintenance")
     sub.add_parser("backup")
+    sub.add_parser("prepare-core-upgrade")
     upgrade_reset = sub.add_parser("reset-for-core-upgrade")
     upgrade_reset.add_argument("--generation", required=True)
     sub.add_parser("security-commit")
@@ -3882,10 +3918,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, ensure_ascii=False))
         elif args.command == "backup":
             result = str(agent.backup_database())
+        elif args.command == "prepare-core-upgrade":
+            print(agent.prepare_core_upgrade())
         elif args.command == "reset-for-core-upgrade":
             agent.reset_for_core_upgrade(args.generation)
-            print("已重新初始化多用户资料；等待订阅服务验证后清理旧备份。")
-            print(f"备份完成：{result}")
+            if agent.security_pending.exists():
+                print("已暂存新版多用户资料；等待订阅服务验证后清理旧备份。")
         elif args.command == "restore-database":
             agent.restore_database(args.path)
             result = {"restored": args.path}

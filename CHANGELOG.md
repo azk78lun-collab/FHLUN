@@ -1,8 +1,13 @@
 # Lun 更新日志 Changelog
 
-Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.11.27.2`。
+Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.12.1`。
 
-Bilingual update history for Lun, newest date first. The current script version is `V26.11.27.2`.
+Bilingual update history for Lun, newest date first. The current script version is `V26.12.12.1`.
+
+## 2026 年 12 月 12 日
+
+- `V26.12.12.1`：保护新建账号与备份，双端拦截集群降级，统一更新 Xray / Sing-box，修正 NAT 订阅端口预留与空订阅验收。/ Preserve new users and backups, reject fleet downgrades at both ends, unify core updates and validate NAT reservations and nonempty subscriptions.
+- CDN 优选 2.0.8：随机测试端口在单轮内固定；自动勾选仅限达标的 HTTPS 结果，VPS 按三次探测统计失败率。/ Pin a random port per candidate per run, auto-select only qualifying HTTPS measurements and account for partial probe loss.
 
 ## 2026 年 11 月 27 日
 

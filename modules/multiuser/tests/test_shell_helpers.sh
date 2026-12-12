@@ -423,6 +423,8 @@ red_line() { :; }
 apply_lun_firewall_rules() { :; }
 
 owned_busybox_stopped=no
+mapped_public_port() { printf '%s\n' "$1"; }
+port_reserved() { return 1; }
 stop_subscription_service() { owned_busybox_stopped=yes; }
 port_owner_lines() { if [[ $owned_busybox_stopped != yes ]]; then printf 'tcp LISTEN\n'; fi; }
 multiuser_prepare_service_port
@@ -432,7 +434,7 @@ multiuser_prepare_service_port
 stop_subscription_service() { :; }
 port_owner_lines() { printf 'tcp LISTEN\n'; }
 select_subscription_port() { printf '12344\n'; }
-client_port() { printf '51286\n'; }
+mapped_public_port() { printf '51286\n'; }
 is_nat_mode() { return 0; }
 captured_port_update=
 multiuser_cmd() { captured_port_update="$*"; }
