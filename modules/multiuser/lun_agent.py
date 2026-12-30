@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-VERSION = "0.4.6"
+VERSION = "0.4.7"
 USER_DATA_GENERATION = "singbox-1.14.4"
 IDENTITY_FILES = ("uuid", "jhsub.txt", "clmi.yaml", "sbox.json")
 PROTOCOLS = (
@@ -2512,6 +2512,10 @@ class Agent:
             if not line:
                 continue
             scheme = line.split(":", 1)[0].lower()
+            # The owner gets the unmodified source in render_all_subscriptions.
+            # A Tsubasa gateway has a shared password, not a managed UUID.
+            if scheme == "tsubasa":
+                continue
             name = urllib.parse.unquote(line.rsplit("#", 1)[-1]) if "#" in line else line
             protocol = self._protocol_from_name(name, scheme)
             if protocol and not permissions.get(protocol, True):
@@ -2688,7 +2692,7 @@ class Agent:
                     rendered = self.render_singbox(source, device, permissions, config)
                 else:
                     rendered = self.render_clash(source, device, permissions, config)
-                atomic_write(target / name, rendered, 0o644)
+                atomic_write(target / name, rendered, 0o600)
 
     def subscription_info(self, device: sqlite3.Row) -> dict[str, int]:
         user = self.db.connection.execute("SELECT * FROM users WHERE id=?", (device["user_id"],)).fetchone()
@@ -3642,11 +3646,13 @@ def serve_visits(agent: Agent) -> None:
             break
 
 
-def print_subscription_links(device: sqlite3.Row, config: dict[str, Any]) -> None:
+def print_subscription_links(device: sqlite3.Row, config: dict[str, Any], root: Path | None = None) -> None:
     host = config.get("public_host") or "SERVER"
     port = config.get("public_port") or config.get("port")
     scheme = config.get("scheme", "http")
     for filename, label in (("clmi.yaml", "Clash/Mihomo"), ("sbox.json", "Sing-box"), ("jhsub.txt", "聚合")):
+        if root and not (root / filename).is_file():
+            continue
         print(f"{label}订阅地址：{scheme}://{host}:{port}/{device['token']}/{filename}")
 
 
@@ -3760,6 +3766,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status")
     sub.add_parser("usage")
     sub.add_parser("reconcile")
+    sub.add_parser("render-subscriptions")
     sub.add_parser("apply")
     sub.add_parser("maintenance")
     sub.add_parser("backup")
@@ -3906,7 +3913,10 @@ def main(argv: list[str] | None = None) -> int:
             device = agent.local_subscription_device()
             result = {"device_id": device["id"]}
             if not args.json:
-                print_subscription_links(device, agent.load_config())
+                print_subscription_links(device, agent.load_config(), agent.root)
+        elif args.command == "render-subscriptions":
+            agent.render_all_subscriptions()
+            result = {"rendered": True}
         elif args.command == "reconcile":
             result = agent.reconcile()
             print(f"配置注入完成：{result}")

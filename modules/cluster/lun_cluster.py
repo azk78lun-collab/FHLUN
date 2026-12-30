@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 
-VERSION = "0.3.11"
+VERSION = "0.3.12"
 USER_DATA_GENERATION = "singbox-1.14.4"
 CLUSTER_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 API_VERSION = 3
@@ -1501,7 +1501,8 @@ class Cluster:
         profile_key = safe_slug(profile_key)
         for filename in SUBSCRIPTION_FILES:
             candidate = self.root / "modules" / "multiuser" / "generated" / profile_key / filename
-            path = candidate if profile_key != "legacy" and candidate.exists() else self.root / filename
+            # Never fall back to owner credentials when a managed profile is missing.
+            path = candidate if profile_key != "legacy" else self.root / filename
             if path.exists():
                 files[filename] = base64.b64encode(path.read_bytes()).decode()
         return {"status": self.local_status(), "profile_key": profile_key, "files": files}
@@ -1649,8 +1650,9 @@ class Cluster:
             directory.mkdir(parents=True, exist_ok=True)
             public_directory.mkdir(parents=True, exist_ok=True)
             for filename, content in generated.items():
-                atomic_write(directory / filename, content, 0o644)
-                atomic_write(public_directory / filename, content, 0o644)
+                mode = 0o600 if filename == "jhsub.txt" else 0o644
+                atomic_write(directory / filename, content, mode)
+                atomic_write(public_directory / filename, content, mode)
             result.append({
                 "id": profile["id"], "name": profile["name"], "token": profile["token"],
                 "selector": profile["selector"], "path": str(directory),
@@ -1942,6 +1944,8 @@ class Cluster:
                 )
                 for raw in generic_text.splitlines():
                     line = self._prefix_generic_line(raw, prefix)
+                    if profile_key != "legacy" and line.lower().startswith("tsubasa:"):
+                        continue
                     if line and not ChainRoutes.name_allowed(self, urllib.parse.unquote(line.rsplit("#", 1)[-1])):
                         continue
                     if line and line not in seen_generic:
@@ -2039,7 +2043,7 @@ class Cluster:
         directory = self.cache / safe_slug(f"{profile_key}-{selector}")
         directory.mkdir(parents=True, exist_ok=True)
         for filename, content in generated.items():
-            atomic_write(directory / filename, content, 0o644)
+            atomic_write(directory / filename, content, 0o600 if filename == "jhsub.txt" else 0o644)
         return {name: str(directory / name) for name in generated}
 
     @property

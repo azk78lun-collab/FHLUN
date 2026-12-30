@@ -5,13 +5,13 @@
 Lun is a VPS terminal script for multi-protocol proxies, CDN optimization, multi-user access and distributed server management.
 
 Powered by Xray, sing-box and Cloudflared, with guided menus and environment-variable installation.
-Current script version: `V26.12.12.1`.
+Current script version: `V26.12.30.1`.
 
 ## Features
 
 | Feature | What it does |
 | --- | --- |
-| Protocols and subscriptions | Manage 15 protocols/combinations, with compatible subscription formats and private SSH export for Snell v6. |
+| Protocols and subscriptions | Manage 16 protocols/combinations. Import Tsubasa in personal mixed subscriptions with LunBox; export Snell v6 separately over SSH. |
 | Dual-path CDN testing | Rank client-to-CDN and VPS-to-CDN results separately; configure Cloudflare CDN, origin-port rules and WS / XHTTP tunnels. |
 | NAT and certificates | Manage port pools, NAT mappings and system firewall rules; issue/import certificates and check renewal automatically. |
 | Users and bandwidth | Manage users, devices, monthly quotas, expiry and protocol access, with server-wide fair bandwidth sharing. |
@@ -23,6 +23,8 @@ Proxy chains currently support two-hop VLESS TCP Reality for TCP traffic only.
 See the [protocol capability table](docs/USAGE.zh-CN.md#协议与域名变量) for CDN, tunnel and subscription compatibility.
 
 ### Protocol menu preview
+
+The preview shows the first 15 entries. No. 16, [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16), is an optional UDP gateway with its own update and rollback controls.
 
 ![Lun protocol menu showing 15 choices, selection status, and support for direct connections, CDN, origin port routing, and Cloudflare Tunnel](docs/images/lun-protocol-panel.png)
 

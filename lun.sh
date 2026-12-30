@@ -4,9 +4,11 @@ lun_has_systemd(){
 command -v systemctl >/dev/null 2>&1 && test -d /run/systemd/system
 }
 
-LUN_CLUSTER_REQUIRED_VERSION=0.3.11
+LUN_CLUSTER_REQUIRED_VERSION=0.3.12
 LUN_CDNOPT_REQUIRED_VERSION=2.0.8
 LUN_SINGBOX_VERSION=1.14.4
+LUN_TSUBASA_VERSION=313.33
+LUN_TSUBASA_PENDING=no
 LUN_MULTIUSER_GENERATION=singbox-1.14.4
 _lun_locale=$(LC_ALL=C locale -a 2>/dev/null | awk 'tolower($0) ~ /^c\.utf-?8$/ {preferred=$0} tolower($0) ~ /utf-?8$/ && !fallback {fallback=$0} END {print preferred ? preferred : fallback}')
 export LC_ALL=${_lun_locale:-C}
@@ -33,7 +35,7 @@ unset _lun_locale
 [ -n "${warp:-}" ] && wap=yes
 [ -n "${cdnym:-}" ] && _lun_cdn_input=yes || _lun_cdn_input=no
 LUN_MENU_REQUEST=
-[ -z "$1" ] && [ "$vwp" != yes ] && [ "$sop" != yes ] && [ "$vxp" != yes ] && [ "$ssp" != yes ] && [ "$vlp" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$tup" != yes ] && [ "$xhp" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$nvp" != yes ] && [ "$snp" != yes ] && LUN_MENU_REQUEST=yes
+[ -z "$1" ] && [ "$vwp" != yes ] && [ "$sop" != yes ] && [ "$vxp" != yes ] && [ "$ssp" != yes ] && [ "$vlp" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$tup" != yes ] && [ "$xhp" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$nvp" != yes ] && [ "$snp" != yes ] && [ -z "${tspt:-}" ] && LUN_MENU_REQUEST=yes
 _lun_proc_running=no
 for _P in /proc/[0-9]*; do
 [ -L "$_P/exe" ] || continue
@@ -43,13 +45,13 @@ done
 [ "$_lun_proc_running" = "no" ] && pgrep -f 'lun/(sing-box|xray)([[:space:]]|$)' >/dev/null 2>&1 && _lun_proc_running=yes
 [ "$_lun_proc_running" = "no" ] && { systemctl is-active --quiet xr 2>/dev/null || systemctl is-active --quiet sb 2>/dev/null; } && _lun_proc_running=yes
 _lun_installed=no
-{ [ -x "$HOME/lun/xray" ] || [ -x "$HOME/lun/sing-box" ] || [ -s "$HOME/lun/xr.json" ] || [ -s "$HOME/lun/sb.json" ] || [ -s "$HOME/lun/snell/config.json" ]; } && _lun_installed=yes
+{ [ -x "$HOME/lun/xray" ] || [ -x "$HOME/lun/sing-box" ] || [ -s "$HOME/lun/xr.json" ] || [ -s "$HOME/lun/sb.json" ] || [ -s "$HOME/lun/snell/config.json" ] || [ -s "$HOME/lun/tsubasa/port" ]; } && _lun_installed=yes
 if [ "$_lun_proc_running" = "yes" ] || [ "$_lun_installed" = "yes" ]; then
 if [ "$1" = "rep" ]; then
-[ "$vwp" = yes ] || [ "$sop" = yes ] || [ "$vxp" = yes ] || [ "$ssp" = yes ] || [ "$vlp" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ] || [ "$tup" = yes ] || [ "$xhp" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$nvp" = yes ] || [ "$snp" = yes ] || { echo "提示：rep重置协议时，请在脚本前至少设置一个协议变量哦，再见！"; exit; }
+[ "$vwp" = yes ] || [ "$sop" = yes ] || [ "$vxp" = yes ] || [ "$ssp" = yes ] || [ "$vlp" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ] || [ "$tup" = yes ] || [ "$xhp" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$nvp" = yes ] || [ "$snp" = yes ] || [ -n "${tspt:-}" ] || { echo "提示：rep重置协议时，请在脚本前至少设置一个协议变量哦，再见！"; exit; }
 fi
 else
-[ "$LUN_MENU_REQUEST" = yes ] || [ "$1" = "del" ] || [ "$1" = "runtime-ensure" ] || [ "$vwp" = yes ] || [ "$sop" = yes ] || [ "$vxp" = yes ] || [ "$ssp" = yes ] || [ "$vlp" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ] || [ "$tup" = yes ] || [ "$xhp" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$nvp" = yes ] || [ "$snp" = yes ] || { echo "提示：未安装 Lun，请先运行 lun 菜单安装，或在脚本前至少设置一个协议变量。"; exit; }
+[ "$LUN_MENU_REQUEST" = yes ] || [ "$1" = "del" ] || [ "$1" = "runtime-ensure" ] || [ "$vwp" = yes ] || [ "$sop" = yes ] || [ "$vxp" = yes ] || [ "$ssp" = yes ] || [ "$vlp" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ] || [ "$tup" = yes ] || [ "$xhp" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$nvp" = yes ] || [ "$snp" = yes ] || [ -n "${tspt:-}" ] || { echo "提示：未安装 Lun，请先运行 lun 菜单安装，或在脚本前至少设置一个协议变量。"; exit; }
 fi
 export uuid=${uuid:-''}
 export port_vl_re=${vlpt:-''}
@@ -113,7 +115,7 @@ echo "Lun 项目地址：https://github.com/azk78lun-collab/FHLUN"
 echo ""
 echo ""
 echo "风火轮一键无交互脚本"
-echo "当前版本：V26.12.12.1"
+echo "当前版本：V26.12.30.1"
 echo "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 fi
 op=$(cat /etc/redhat-release 2>/dev/null || cat /etc/os-release 2>/dev/null | grep -i pretty_name | cut -d \" -f2)
@@ -2123,6 +2125,7 @@ mv -f "$HOME/lun/cert.crt.tmp" "$HOME/lun/cert.crt"
 mv -f "$HOME/lun/private.key.tmp" "$HOME/lun/private.key"
 printf '%s\n' "$cert_file" > "$HOME/lun/cert_source"
 sync_cert_metadata || return 1
+acme_setup_reconciliation || yellow_line "已导入，但未完成 ACME 自动部署配置，请检查 crontab 和证书来源。"
 echo "已导入证书与匹配私钥到 ~/lun。"
 echo "证书类型：$(cert_mode_label "$(cat "$HOME/lun/cert_mode")")"
 echo "证书到期：$(cert_expiry_cn "$HOME/lun/cert.crt")"
@@ -2402,11 +2405,20 @@ printf '%s/lun/acme-live/%s\n' "$HOME" "$stage_subject"
 }
 
 ensure_lun_acme_cron(){
-local cli tmp
+local cli tmp errors
 command -v crontab >/dev/null 2>&1 || { red_line "缺少 crontab，无法设置每日自动续期。"; return 1; }
 if [ "$(id -u)" = 0 ]; then cli=/usr/bin/lun; else cli="$HOME/bin/lun"; fi
 tmp=$(mktemp) || return 1
-crontab -l > "$tmp" 2>/dev/null || : > "$tmp"
+errors=$(mktemp) || { rm -f "$tmp"; return 1; }
+if ! LC_ALL=C crontab -l > "$tmp" 2>"$errors"; then
+if ! grep -Eqi 'no crontab|no such file or directory' "$errors"; then
+rm -f "$tmp" "$errors"
+red_line "无法读取 crontab，未覆盖原有任务。"
+return 1
+fi
+: > "$tmp"
+fi
+rm -f "$errors"
 python3 - "$tmp" "$HOME" "$cli" <<'PY'
 import pathlib,sys
 p=pathlib.Path(sys.argv[1]); home=sys.argv[2]; cli=sys.argv[3]
@@ -2416,15 +2428,90 @@ lines=[s for s in p.read_text().splitlines() if not (
 lines.append('0 0 * * * "'+cli+'" cert-renew-cron >/dev/null 2>&1')
 p.write_text('\n'.join(lines)+'\n')
 PY
+[ "$?" = 0 ] || { rm -f "$tmp"; return 1; }
 crontab "$tmp"; local rc=$?
 rm -f "$tmp"
 return "$rc"
 }
 
+# Resolve only Lun-managed certificates or explicit imports from this acme.sh
+# home. Never adopt a manual certificate just because its subject matches.
+acme_managed_dir(){
+local subject=$1 mode=$2 source=$3 dir name
+case "$mode" in ca|domain|dns|ip) ;; *) return 1 ;; esac
+case "$subject" in ''|.|..|*[!a-zA-Z0-9_.:-]*) return 1 ;; esac
+if [ -z "$source" ]; then
+[ "$mode" != ca ] || return 1
+printf '%s\n' "$HOME/.acme.sh/${subject}_ecc"
+return
+fi
+dir=${source%/*}
+[ "${dir%/*}" = "$HOME/.acme.sh" ] || return 1
+name=${dir##*/}; name=${name%_ecc}
+case "$name" in ''|.|..|*[!a-zA-Z0-9_.:-]*) return 1 ;; esac
+case "${source##*/}" in fullchain.cer|"$name.cer") ;; *) return 1 ;; esac
+printf '%s\n' "$dir"
+}
+
+acme_setup_reconciliation(){ (
+local subject mode source
+[ -x "$HOME/.acme.sh/acme.sh" ] && [ -s "$HOME/lun/cert_subject" ] || return 0
+subject=$(cat "$HOME/lun/cert_subject") || return 1
+mode=$(cat "$HOME/lun/cert_mode" 2>/dev/null) || return 0
+source=$(cat "$HOME/lun/cert_source" 2>/dev/null) || source=
+acme_managed_dir "$subject" "$mode" "$source" >/dev/null || return 0
+if [ "${1:-}" = menu ] && crontab -l 2>/dev/null | grep -Eq '^[^#].*lun"? cert-renew-cron( |$)'; then return 0; fi
+umask 077
+exec 9> "$HOME/lun/.acme-renew.lock" || return 1
+flock -n 9 || return 0
+ensure_lun_acme_cron || return 1
+acme_reconcile_cert
+) }
+
+acme_reconcile_cert(){ (
+umask 077
+local subject mode source dir name stage cert key sync_dir host
+subject=$(cat "$HOME/lun/cert_subject" 2>/dev/null) || return 0
+mode=$(cat "$HOME/lun/cert_mode" 2>/dev/null) || return 0
+source=$(cat "$HOME/lun/cert_source" 2>/dev/null) || source=
+dir=$(acme_managed_dir "$subject" "$mode" "$source") || return 0
+name=${dir##*/}; name=${name%_ecc}
+stage=$(acme_stage_dir "$subject") || return 1
+cert="$stage/cert.crt"; key="$stage/private.key"
+# A successful renewal need not have an install hook (or a current stage).
+if [ -n "$source" ] || [ -s "$dir/$name.conf" ]; then
+cert="$dir/fullchain.cer"; key="$dir/$name.key"
+fi
+[ -s "$cert" ] && [ -s "$key" ] || { red_line "ACME 证书或私钥缺失：$subject"; return 1; }
+if cmp -s "$cert" "$HOME/lun/cert.crt" && cmp -s "$key" "$HOME/lun/private.key"; then
+[ "$(multiuser_config_value scheme)" = http ] || return 0
+host=$(multiuser_config_value public_host)
+[ -n "$host" ] && cert_publicly_trusted_for_domain "$cert" "$host" || return 0
+elif [ -s "$HOME/lun/cert.crt" ] && openssl x509 -in "$HOME/lun/cert.crt" -checkend 0 -noout >/dev/null 2>&1; then
+# An old cache must not shorten the lifetime of a still valid certificate.
+python3 - "$cert" "$HOME/lun/cert.crt" <<'PY' || return 1
+import ssl,subprocess,sys
+def expires(path):
+    end=subprocess.check_output(['openssl','x509','-in',path,'-enddate','-noout']).decode().strip()
+    return ssl.cert_time_to_seconds(end.split('=',1)[1])
+if expires(sys.argv[1]) < expires(sys.argv[2]):
+    raise SystemExit('ACME 证书早于在用证书到期，未覆盖。')
+PY
+fi
+sync_dir=$(mktemp -d "$HOME/lun/.acme-sync.XXXXXX") || return 1
+trap 'rm -rf "$sync_dir"' EXIT
+cp "$cert" "$sync_dir/cert.crt" && cp "$key" "$sync_dir/private.key" || return 1
+if [ -z "$source" ] && [ -s "$stage/nginx-targets.json" ]; then
+cp "$stage/nginx-targets.json" "$sync_dir/" || return 1
+fi
+cert_publicly_trusted_for_domain "$sync_dir/cert.crt" "$subject" || { red_line "ACME 证书未通过域名或信任链校验：$subject"; return 1; }
+deploy_acme_cert "$subject" "$mode" "$sync_dir" "$source"
+) }
+
 acme_renew_cron(){
 (
 umask 077
-local log="$HOME/lun/acme_renew.log" rc=0 subject mode stage
+local log="$HOME/lun/acme_renew.log" rc=0
 mkdir -p "$HOME/lun"
 exec 9> "$HOME/lun/.acme-renew.lock"
 flock -n 9 || exit 0
@@ -2432,19 +2519,9 @@ flock -n 9 || exit 0
 trap 'acme_http_post || exit 1' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-timeout 900 "$HOME/.acme.sh/acme.sh" --cron --home "$HOME/.acme.sh" >> "$log" 2>&1 || rc=$?
-# Retry a previously failed deployment even if ACME does not issue again today.
-subject=$(cat "$HOME/lun/cert_subject" 2>/dev/null)
-mode=$(cat "$HOME/lun/cert_mode" 2>/dev/null)
-case "$mode" in domain|dns|ip)
-stage=$(acme_stage_dir "$subject")
-if [ -s "$stage/cert.crt" ] && [ -s "$stage/private.key" ] && \
-{ ! cmp -s "$stage/cert.crt" "$HOME/lun/cert.crt" || \
-[ "$(multiuser_config_value scheme)" = http ]; }; then
-deploy_acme_cert "$subject" "$mode" >> "$log" 2>&1 || rc=1
-fi
-;; esac
+LUN_ACME_CRON=1 timeout 900 "$HOME/.acme.sh/acme.sh" --cron --home "$HOME/.acme.sh" >> "$log" 2>&1 || rc=$?
 acme_http_post >> "$log" 2>&1 || rc=1
+acme_reconcile_cert >> "$log" 2>&1 || { echo "证书部署未完成，下次检查重试。" >> "$log"; rc=1; }
 printf '%s status=%s\n' "$(date -u +%FT%TZ)" "$rc" > "$HOME/lun/acme_renew.status"
 exit "$rc"
 )
@@ -2470,17 +2547,32 @@ if all(p and pathlib.Path(p).is_file() and in_nginx_dir(p) for p in paths):
 PY
 }
 
+acme_wait_for_lock(){
+# BusyBox flock lacks util-linux's -w option.
+local attempt
+for ((attempt=0; attempt<30; attempt++)); do
+flock -n "$1" && return 0
+sleep 1
+done
+return 1
+}
+
 deploy_acme_cert(){
 (
 umask 077
-local subject=$1 mode=$2 stage txn service failed=no
-stage=$(acme_stage_dir "$subject") || exit 1
+local subject=$1 mode=$2 stage=${3:-} txn service failed=no
+[ -n "$stage" ] || stage=$(acme_stage_dir "$subject") || exit 1
 [ -s "$stage/cert.crt" ] && [ -s "$stage/private.key" ] || return 1
 openssl x509 -in "$stage/cert.crt" -noout -checkend 0 >/dev/null 2>&1 || return 1
 cert_key_matches "$stage/cert.crt" "$stage/private.key" || return 1
 cert_covers_domain "$stage/cert.crt" "$subject" || return 1
 exec 8> "$HOME/lun/.cert-deploy.lock"
-flock -w 30 8 || exit 1
+acme_wait_for_lock 8 || exit 1
+if [ -n "${3:-}" ]; then
+[ "$(cat "$HOME/lun/cert_subject" 2>/dev/null)" = "$subject" ] &&
+[ "$(cat "$HOME/lun/cert_mode" 2>/dev/null)" = "$mode" ] &&
+[ "$(cat "$HOME/lun/cert_source" 2>/dev/null || :)" = "$4" ] || exit 1
+fi
 txn=$(mktemp -d "$HOME/lun/.cert-deploy.XXXXXX") || exit 1
 : > "$txn/services"
 if lun_has_systemd; then
@@ -2499,7 +2591,7 @@ trap 'exit 143' TERM
 acme_cert_transaction install "$txn" "$stage" || exit 1
 printf '%s\n' "$mode" > "$HOME/lun/cert_mode"
 printf '%s\n' "$subject" > "$HOME/lun/cert_subject"
-rm -f "$HOME/lun/cert_source"
+[ -n "${4:-}" ] || rm -f "$HOME/lun/cert_source"
 cert_hash_update || exit 1
 [ ! -s "$HOME/lun/xr.json" ] || "$HOME/lun/xray" run -test -c "$HOME/lun/xr.json" >/dev/null 2>&1 || exit 1
 [ ! -s "$HOME/lun/sb.json" ] || "$HOME/lun/sing-box" check -c "$HOME/lun/sb.json" >/dev/null 2>&1 || exit 1
@@ -2507,7 +2599,7 @@ if [ -s "$stage/nginx-targets.json" ]; then nginx -t >/dev/null 2>&1 || exit 1; 
 local sub_host sub_config="$HOME/lun/modules/multiuser/config.json"
 sub_host=$(multiuser_config_value public_host)
 if [ -s "$sub_config" ] && [ -n "$sub_host" ] && cert_publicly_trusted_for_domain "$HOME/lun/cert.crt" "$sub_host"; then
-python3 - "$sub_config" "$HOME/lun" <<'PY'
+python3 - "$sub_config" "$HOME/lun" <<'PY' || exit 1
 import json,pathlib,os,sys
 p=pathlib.Path(sys.argv[1]); c=json.loads(p.read_text()); root=pathlib.Path(sys.argv[2])
 c.update(scheme='https',certificate=str(root/'cert.crt'),private_key=str(root/'private.key'))
@@ -2671,7 +2763,7 @@ lun_python_ensure basic || return 1
 ensure_acme_sh || return 1
 umask 077
 exec 9> "$HOME/lun/.acme-renew.lock"
-flock -w 30 9 || { red_line "已有证书申请/续期任务运行，请稍后重试。"; exit 1; }
+acme_wait_for_lock 9 || { red_line "已有证书申请/续期任务运行，请稍后重试。"; exit 1; }
 trap 'acme_http_post || exit 1' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -3990,6 +4082,375 @@ printf '%s\n' "$link"
 done
 }
 
+# Protocol 16 runs outside both proxy cores. Neither core.update nor the
+# generic protocol rebuild owns its files, process or update schedule.
+tsubasa_version(){
+"$1" -version 2>/dev/null | awk '$1=="tsubasa-tun" && $2 ~ /^[0-9]+\.[0-9]+$/ {print $2; exit}'
+}
+
+tsubasa_download(){
+local out=$1 arch digest package url
+case "$(uname -m)" in
+x86_64|amd64) arch=amd64; digest=46380e26d8533871c59ac7d8d315532e74a373827f1d3bd2d0bf2608fb1a7764 ;;
+aarch64|arm64) arch=arm64; digest=dd48736906c2735116d4e349469b5108454e5e0ea2d9c1640d2af43d737f7934 ;;
+*) red_line "Tsubasa 仅支持 Linux amd64 / arm64。"; return 1 ;;
+esac
+package="tsubasa-$LUN_TSUBASA_VERSION-linux-$arch"
+url="https://github.com/AFK-in-RL/tsubasa/releases/download/v$LUN_TSUBASA_VERSION/$package.tar.gz"
+if command -v curl >/dev/null 2>&1; then
+curl -fsSL --connect-timeout 10 --max-time 150 --retry 2 -o "$out.tar.gz" "$url" || return 1
+else
+wget -T 45 -t 2 -O "$out.tar.gz" "$url" || return 1
+fi
+[ "$(sha256sum "$out.tar.gz" | awk '{print $1}')" = "$digest" ] || { red_line "Tsubasa 下载包 SHA-256 不匹配，已拒绝安装。"; return 1; }
+tar -xzOf "$out.tar.gz" "$package/tsubasa-tun" > "$out" && chmod 700 "$out" &&
+[ "$(tsubasa_version "$out")" = "$LUN_TSUBASA_VERSION" ]
+}
+
+tsubasa_service(){
+local op=$1 dir="$HOME/lun/tsubasa" file manager
+if lun_has_systemd; then
+manager=systemd
+file=/etc/systemd/system/lun-tsubasa.service
+elif command -v rc-service >/dev/null 2>&1 && command -v rc-update >/dev/null 2>&1; then
+manager=openrc
+file=/etc/init.d/lun-tsubasa
+else
+return 1
+fi
+if [ -L "$file" ] || { [ -e "$file" ] && ! grep -Fxq '# Managed by Lun: Tsubasa' "$file"; }; then
+red_line "lun-tsubasa 服务文件不属于 Lun，拒绝覆盖。" >&2
+return 1
+fi
+case "$op" in
+available) return 0 ;;
+install)
+if [ "$manager" = systemd ]; then
+cat > "$file" <<EOF || return 1
+# Managed by Lun: Tsubasa
+[Unit]
+Description=Lun Tsubasa UDP gateway
+After=network-online.target
+Wants=network-online.target
+[Service]
+WorkingDirectory=$dir
+ExecStart=$dir/tsubasa-tun -config $dir/server.toml
+Restart=on-failure
+RestartSec=4
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+EOF
+chmod 644 "$file" && systemctl daemon-reload && systemctl enable lun-tsubasa
+else
+cat > "$file" <<EOF || return 1
+#!/sbin/openrc-run
+# Managed by Lun: Tsubasa
+description="Lun Tsubasa UDP gateway"
+directory="$dir"
+command="$dir/tsubasa-tun"
+command_args="-config $dir/server.toml"
+command_background=true
+pidfile="/run/lun-tsubasa.pid"
+depend() { need net; }
+EOF
+chmod 755 "$file" && rc-update add lun-tsubasa default
+fi ;;
+remove)
+[ -f "$file" ] || return 0
+tsubasa_service stop || return 1
+if [ "$manager" = systemd ]; then
+systemctl disable lun-tsubasa && rm -f "$file" && systemctl daemon-reload
+else
+rc-update del lun-tsubasa default >/dev/null 2>&1 || [ ! -e /etc/runlevels/default/lun-tsubasa ] || return 1
+rm -f "$file"
+fi ;;
+status|start|stop|restart)
+if [ "$manager" = systemd ]; then
+if [ "$op" = status ]; then systemctl is-active --quiet lun-tsubasa; else systemctl "$op" lun-tsubasa; fi
+else
+if [ "$op" = stop ] && ! rc-service lun-tsubasa status >/dev/null 2>&1; then return 0; fi
+rc-service lun-tsubasa "$op"
+fi ;;
+*) return 1 ;;
+esac
+}
+
+tsubasa_write_config(){
+# Pick a private /24 outside existing routes, including the provider's LAN.
+local routes
+routes=$(ip -4 route show table all) || return 1
+python3 - "$1" "$routes" <<'PY'
+import ipaddress, secrets, sys
+routes = sys.argv[2]
+used = []
+for line in routes.splitlines():
+    for word in line.split()[:2]:
+        if "." not in word:
+            continue
+        try:
+            network = ipaddress.IPv4Network(word, strict=False)
+        except ValueError:
+            continue
+        if network.prefixlen:
+            used.append(network)
+for pool in ("10.239.0.0/16", "172.29.0.0/16", "192.168.0.0/16"):
+    subnet = next((s for s in ipaddress.ip_network(pool).subnets(new_prefix=24)
+                   if not any(s.overlaps(other) for other in used)), None)
+    if subnet:
+        break
+else:
+    sys.exit("未找到不冲突的 Tsubasa 隧道子网。")
+print('mode = "server"')
+print('listen = ":%d"' % int(sys.argv[1]))
+print('tun = "luntsu0"')
+print('tun-addr = "%s/24"' % subnet[1])
+print('transport = "udp"')
+print('gateway = true')
+print('multi = true')
+print('streams = true')
+print('fec = true')
+print('firewall = false')
+print('password = "%s"' % secrets.token_hex(32))
+PY
+}
+
+tsubasa_preflight(){
+local port=$1 saved=$2
+[ -c /dev/net/tun ] && [ -w /dev/net/tun ] &&
+  grep -Eq '^CapEff:[[:space:]]*[[:xdigit:]]*[13579bBdDfF][[:xdigit:]]{3}$' /proc/self/status || {
+red_line "Tsubasa 需要 /dev/net/tun 和 NET_ADMIN 权限；请先让服务商开放 TUN。"; return 1;
+}
+command -v ip >/dev/null && command -v sysctl >/dev/null &&
+{ command -v iptables >/dev/null || command -v nft >/dev/null; } || {
+red_line "Tsubasa 网关需要 ip、sysctl 和 iptables 或 nft。"; return 1;
+}
+ip -4 route show default | grep -q '^default' || { red_line "本机没有 IPv4 默认出口，暂不启用 Tsubasa 网关。"; return 1; }
+if ip link show dev luntsu0 >/dev/null 2>&1 && ! tsubasa_service status >/dev/null 2>&1; then
+red_line "网卡 luntsu0 已被占用。"; return 1
+fi
+mapped_public_port "$port" >/dev/null || { red_line "请先登记 Tsubasa 的公网 UDP → 内网端口映射。"; return 1; }
+local tspt= LUN_IGNORE_PROTOCOL_PORT=
+if [ "$port" != "$saved" ] && { port_reserved "$port" || port_in_use "$port"; }; then
+red_line "Tsubasa 端口 $port 已占用或预留，未修改服务。"; return 1
+fi
+}
+
+tsubasa_ready(){
+local port=$1 attempt
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+if tsubasa_service status >/dev/null 2>&1 && ip link show dev luntsu0 >/dev/null 2>&1 &&
+    grep -Eh "^[[:space:]]*[0-9]+:[[:space:]]+[[:xdigit:]]+:$(printf '%04X' "$port") " /proc/net/udp /proc/net/udp6 2>/dev/null | grep -q ' 07 '; then
+return 0
+fi
+sleep 1
+done
+red_line "Tsubasa 未就绪，请检查 lun-tsubasa 服务、TUN 和 UDP $port。"
+return 1
+}
+
+tsubasa_change(){ (
+umask 077
+local op=$1 port=${2:-} dir="$HOME/lun/tsubasa" old_port stage live=no switching=no
+local version next candidate config bin
+[ "$(id -u)" = 0 ] && tsubasa_service available || {
+red_line "Tsubasa 需要 root 和可用的 systemd 或 OpenRC。"; return 1;
+}
+mkdir -p "$dir" && chmod 700 "$dir" || return 1
+exec 9>"$dir/.lock" || return 1
+flock -n 9 || { red_line "Tsubasa 正在执行其他操作。"; return 1; }
+bin="$dir/tsubasa-tun"
+config="$dir/server.toml"
+old_port=$(cat "$dir/port" 2>/dev/null || true)
+if tsubasa_service status >/dev/null 2>&1; then live=yes; fi
+stage=$(mktemp -d "$dir/.change.XXXXXXXX") || return 1
+trap 'tsubasa_finish' EXIT
+trap 'exit 130' HUP INT TERM
+case "$op" in
+apply)
+valid_port_value "$port" || { red_line "Tsubasa 端口无效。"; return 1; }
+port=$((10#$port))
+lun_python_ensure basic && tsubasa_preflight "$port" "$old_port" || return 1
+if [ -s "$config" ]; then
+sed "s/^listen = .*/listen = \":$port\"/" "$config" > "$stage/config" || return 1
+else
+tsubasa_write_config "$port" > "$stage/config" || return 1
+fi
+candidate=$bin
+if [ ! -x "$bin" ]; then
+candidate="$stage/tsubasa-tun"
+tsubasa_download "$candidate" || { red_line "Tsubasa v$LUN_TSUBASA_VERSION 下载或校验失败。"; return 1; }
+fi
+"$candidate" -config "$stage/config" -check >/dev/null 2>&1 || { red_line "Tsubasa 配置校验失败。"; return 1; }
+;;
+update|rollback)
+[ -s "$config" ] && valid_port_value "$old_port" || { red_line "请先启用协议 16 Tsubasa。"; return 1; }
+port=$old_port
+version=$(tsubasa_version "$bin")
+[ -n "$version" ] || { red_line "无法识别当前 Tsubasa 版本。"; return 1; }
+candidate="$stage/tsubasa-tun"
+if [ "$op" = update ]; then
+# The upstream updater checks its signed SHA256SUMS. It only sees an
+# isolated copy, never the running executable or our configuration.
+cp "$bin" "$candidate" && timeout 240 "$candidate" -update || {
+red_line "Tsubasa 官方更新未完成，原内核保持不变。"; return 1;
+}
+else
+[ -x "$dir/previous" ] || { red_line "没有可回退的 Tsubasa 版本。"; return 1; }
+cp "$dir/previous" "$candidate" || return 1
+fi
+next=$(tsubasa_version "$candidate")
+[ -n "$next" ] || { red_line "无法确认候选 Tsubasa 版本。"; return 1; }
+if [ "$op" = update ]; then
+[ "$version" != "$next" ] || { green_line "Tsubasa v$version 没有可用的同代更新。"; return 0; }
+lun_version_is_older "$version" "$next" || { red_line "拒绝自动降级 Tsubasa。"; return 1; }
+fi
+"$candidate" -config "$config" -check >/dev/null 2>&1 || { red_line "候选 Tsubasa 不兼容当前配置，未切换。"; return 1; }
+;;
+remove)
+[ -f "$config" ] || return 0
+;;
+*) return 1 ;;
+esac
+if [ -f "$config" ]; then cp -p "$config" "$stage/original" || return 1; fi
+if [ "$op" = update ] || [ "$op" = rollback ]; then cp -p "$bin" "$stage/old" || return 1; fi
+switching=yes
+if [ "$live" = yes ]; then tsubasa_service stop || return 1; fi
+case "$op" in
+remove)
+tsubasa_service remove && rm -f "$dir/port" "$config" && apply_lun_firewall_rules || return 1
+tsubasa_sync_generic || return 1
+switching=no
+green_line "Tsubasa 已停用，私密配置已移除。"
+return 0 ;;
+apply)
+if [ "$candidate" != "$bin" ]; then mv -f "$candidate" "$bin" || return 1; fi
+mv -f "$stage/config" "$config" && printf '%s\n' "$port" > "$dir/port" &&
+tsubasa_service install && tsubasa_service start 9>&- && tsubasa_ready "$port" &&
+apply_lun_firewall_rules || return 1
+tsubasa_sync_generic || return 1
+switching=no
+green_line "Tsubasa v$(tsubasa_version "$bin") 已启用，UDP $port，已写入自用聚合订阅。" ;;
+*)
+chmod 700 "$candidate" && mv -f "$candidate" "$bin" || return 1
+if [ "$live" = yes ]; then tsubasa_service start 9>&- && tsubasa_ready "$port" || return 1; fi
+mv -f "$stage/old" "$dir/previous" || return 1
+switching=no
+green_line "Tsubasa 已切换：v$version → v$next；其他内核未重启。" ;;
+esac
+) }
+
+tsubasa_finish(){
+local restored=yes
+case "$stage" in "$HOME/lun/tsubasa"/.change.????????) ;; *) return 1 ;; esac
+if [ "$switching" = yes ]; then
+tsubasa_service stop >/dev/null 2>&1 || true
+if [ -e "$stage/old" ]; then mv -f "$stage/old" "$bin" || restored=no; fi
+if [ -e "$stage/original" ]; then
+cp -p "$stage/original" "$config" && printf '%s\n' "$old_port" > "$dir/port" || restored=no
+if [ "$op" != update ] && [ "$op" != rollback ]; then tsubasa_service install || restored=no; fi
+if [ "$live" = yes ]; then tsubasa_service start 9>&- && tsubasa_ready "$old_port" || restored=no; fi
+else
+tsubasa_service remove >/dev/null 2>&1 || restored=no
+rm -f "$config" "$dir/port"
+fi
+case "$op" in apply|remove) apply_lun_firewall_rules quiet || restored=no ;; esac
+[ "$restored" = yes ] || { red_line "Tsubasa 恢复未完成，保留现场：$stage"; return 1; }
+red_line "Tsubasa 操作失败，已恢复原状态。"
+fi
+rm -rf "$stage"
+}
+
+tsubasa_apply_selection(){
+if [ -n "${tspt:-}" ]; then
+tsubasa_change apply "$tspt" || return 1
+else
+tsubasa_change remove || return 1
+fi
+tsubasa_publish
+}
+
+tsubasa_publish(){
+local failed=no
+if subscription_agent_enabled; then
+multiuser_cmd render-subscriptions >/dev/null || failed=yes
+fi
+cluster_push_event
+if [ "$failed" = yes ]; then
+red_line "Tsubasa 配置已变更，但订阅缓存刷新失败，请在节点订阅分享中重试。"
+return 1
+fi
+if [ -s "$HOME/lun/tsubasa/port" ] && [ ! -s "$HOME/lun/subport.log" ]; then
+echo "请进入「节点订阅分享 → 1」开启并查看 LunBox 聚合订阅。"
+fi
+}
+
+# Replace only our own line, even on a port-only edit. Never pass the shared
+# password on a command line or overwrite a working pool on export failure.
+tsubasa_sync_generic(){
+local root="$HOME/lun" link= pool_file name
+if [ -s "$root/tsubasa/port" ]; then
+if subscription_agent_enabled && ! grep -q 'render-subscriptions' "$(multiuser_module_dir)/lun_agent.py"; then
+red_line "请先更新 Lun 多用户组件，再加入 Tsubasa 自用订阅。"
+return 1
+fi
+ensure_server_identity || return 1
+name=$(routed_node_name tsubasa | python3 -c 'import sys,urllib.parse;sys.stdout.buffer.write(urllib.parse.quote_from_bytes(sys.stdin.buffer.read().strip(),safe="").encode("ascii"))') || return 1
+link=$(tsubasa_export) || { red_line "生成 Tsubasa 聚合节点失败，请检查公网地址、UDP 映射和服务状态。"; return 1; }
+case "$link" in *$'\n'*|*$'\r'*) return 1 ;; esac
+link="${link%%#*}#$name"
+fi
+pool_file=$(mktemp "$root/.jhsub.XXXXXXXX") || return 1
+if [ -s "$root/jhsub.txt" ] && [ "${1:-}" != standalone ]; then
+awk 'tolower($0) !~ /^[[:space:]]*tsubasa:\/\//' "$root/jhsub.txt" > "$pool_file" || { rm -f "$pool_file"; return 1; }
+fi
+if [ -n "$link" ]; then printf '%s\n' "$link" >> "$pool_file" || { rm -f "$pool_file"; return 1; }; fi
+mv -f "$pool_file" "$root/jhsub.txt" || { rm -f "$pool_file"; return 1; }
+}
+
+# cip has just rebuilt the other protocols. An optional, unavailable gateway
+# must not keep those fresh nodes from being served.
+tsubasa_append_if_available(){
+[ -s "$HOME/lun/tsubasa/port" ] || return 0
+tsubasa_sync_generic || yellow_line "本次未加入 Tsubasa，其他协议继续刷新。"
+}
+
+tsubasa_export(){
+local dir="$HOME/lun/tsubasa" port host link
+[ -s "$dir/port" ] && tsubasa_service status >/dev/null 2>&1 || { red_line "Tsubasa 未运行，暂不导出。"; return 1; }
+port=$(mapped_public_port "$(cat "$dir/port")") || { red_line "未找到对应的 UDP 公网映射。"; return 1; }
+v4v6 >/dev/null
+host=$(normalize_host "${v4:-$v6}")
+[ -n "$host" ] || { red_line "未找到公网 IP。"; return 1; }
+case "$host" in *:*) host="[$host]" ;; esac
+link=$("$dir/tsubasa-tun" -config "$dir/server.toml" -link "$host:$port" 2>/dev/null) || { red_line "导出 Tsubasa 失败，请检查独立内核和配置。"; return 1; }
+case "$link" in tsubasa://*) printf '%s\n' "$link" ;; *) red_line "内核未生成有效链接。"; return 1 ;; esac
+}
+
+tsubasa_menu(){
+local choice dir="$HOME/lun/tsubasa"
+[ -s "$dir/port" ] || { yellow_line "请先在协议管理中选择 16 启用 Tsubasa。"; ui_pause; return; }
+while :; do
+ui_title "Tsubasa 独立内核 · v$(tsubasa_version "$dir/tsubasa-tun")"
+echo " 1. 检查并更新至官方同代新版"
+[ ! -x "$dir/previous" ] || echo " 2. 切回 v$(tsubasa_version "$dir/previous")"
+echo " 3. 重新启动 Tsubasa"
+echo " 4. 停用并删除 Tsubasa 配置（旧链接失效）"
+echo " 0. 返回"
+printf "请选择："
+IFS= read -r choice || return
+case "$choice" in
+1) tsubasa_change update ;;
+2) tsubasa_change rollback ;;
+3) tsubasa_service restart && tsubasa_ready "$(cat "$dir/port")" && green_line "Tsubasa 已启动。" ;;
+4) if tsubasa_change remove; then unset tspt; tsubasa_publish; fi; ui_pause; return ;;
+0|"") return ;;
+*) continue ;;
+esac
+ui_pause
+done
+}
+
 snell_ensure_core(){
 update_lun_singbox snell
 }
@@ -4441,6 +4902,9 @@ elif [ -x "$HOME/lun/xray" ]; then
 echo "Xray：内核已安装，当前协议未使用"
 else
 echo "Xray：未安装"
+fi
+if [ -s "$HOME/lun/tsubasa/port" ]; then
+if tsubasa_service status >/dev/null 2>&1; then echo "Tsubasa：独立内核运行中"; else echo "Tsubasa：已配置，当前未运行"; fi
 fi
 if [ -s "$HOME/lun/port_snell" ]; then
 if snell_service status >/dev/null 2>&1; then echo "Snell v6：独立内核运行中"; else echo "Snell v6：已配置，当前未运行"; fi
@@ -5813,7 +6277,7 @@ if ":" in host and not host.startswith("["):
 for row in rows:
     base = f"{scheme}://{host}:{port}/{row['token']}"
     print(f"\n{row['name']}：")
-    print(f"  v2rayN：{base}/jhsub.txt")
+    print(f"  v2rayN / LunBox：{base}/jhsub.txt")
     print(f"  Clash： {base}/clmi.yaml")
     print(f"  Sing-box：{base}/sbox.json")
 PY
@@ -6745,7 +7209,7 @@ for fw_spec in \
 "udp port_tu" \
 "udp port_xu" \
 "tcp port_xc" "udp port_xc" \
-"tcp port_nv" "udp port_nv" "tcp port_snell"; do
+"tcp port_nv" "udp port_nv" "tcp port_snell" "udp tsubasa/port"; do
 set -- $fw_spec
 fw_proto=$1
 fw_file=$2
@@ -7419,6 +7883,16 @@ return 1
 
 cip(){
 local ws_vision_query=
+if [ -s "$HOME/lun/tsubasa/port" ]; then
+echo "Tsubasa：UDP $(cat "$HOME/lun/tsubasa/port")，LunBox 使用聚合订阅 jhsub.txt；含共享密钥，仅限自用。"
+if [ ! -s "$HOME/lun/xr.json" ] && [ ! -s "$HOME/lun/sb.json" ]; then
+tsubasa_sync_generic standalone || return 1
+if [ -s "$HOME/lun/subport.log" ] || [ -n "${sub:-}" ] || subscription_agent_enabled; then
+restart_subscription_service && show_subscription_links || return 1
+fi
+return 0
+fi
+fi
 snell_show_sharing_status && return 0
 if vless_ws_vision_enabled; then ws_vision_query='&flow=xtls-rprx-vision'; fi
 ipbest(){
@@ -7604,7 +8078,7 @@ port_vx=$(cat "$HOME/lun/port_vx")
 client_port_vx=$(client_port "$port_vx")
 vx_direct_extra="&security=none"
 if cdn_origin_tls_for_port "$port_vx"; then
-vx_direct_extra="&host=$xvvmcdnym&security=tls&sni=$xvvmcdnym&fp=chrome&insecure=$generic_link_insecure&allowInsecure=$generic_link_insecure"
+vx_direct_extra="&host=$xvvmcdnym&security=tls&sni=$xvvmcdnym&fp=chrome&insecure=$generic_link_insecure&allowInsecure=$generic_link_insecure$generic_tls_pin_arg"
 fi
 vl_vx_link="vless://$uuid@$client_addr:$client_port_vx?encryption=$enkey&flow=xtls-rprx-vision&type=xhttp&path=$uuid-vx&mode=auto$vx_direct_extra#$(direct_node_name vless-xhttp)"
 append_share_link "$vl_vx_link"
@@ -7686,7 +8160,7 @@ port_vw=$(cat "$HOME/lun/port_vw")
 client_port_vw=$(client_port "$port_vw")
 vw_direct_extra="&security=none"
 if cdn_origin_tls_for_port "$port_vw"; then
-vw_direct_extra="&host=$xvvmcdnym&security=tls&sni=$xvvmcdnym&fp=chrome&insecure=$generic_link_insecure&allowInsecure=$generic_link_insecure"
+vw_direct_extra="&host=$xvvmcdnym&security=tls&sni=$xvvmcdnym&fp=chrome&insecure=$generic_link_insecure&allowInsecure=$generic_link_insecure$generic_tls_pin_arg"
 fi
 vl_vw_link="vless://$uuid@$client_addr:$client_port_vw?encryption=$enkey$ws_vision_query&type=ws&path=$uuid-vw$vw_direct_extra#$(direct_node_name vless-ws)"
 append_share_link "$vl_vw_link"
@@ -7804,12 +8278,14 @@ client_port_vm_ws=$(client_port "$port_vm_ws")
 vm_direct_host=www.bing.com
 vm_direct_tls=
 vm_direct_tls_enabled=false
+vm_direct_pin=
 if cdn_origin_tls_for_port "$port_vm_ws"; then
 vm_direct_host=$xvvmcdnym
 vm_direct_tls=tls
 vm_direct_tls_enabled=true
+[ -z "$generic_tls_pin_arg" ] || vm_direct_pin=", \"pcs\": \"$SHA256\""
 fi
-vm_link="vmess://$(echo "{ \"v\": \"2\", \"ps\": \"$(direct_node_name vmess-ws)\", \"add\": \"$client_addr_json\", \"port\": \"$client_port_vm_ws\", \"id\": \"$uuid\", \"aid\": \"0\", \"scy\": \"auto\", \"net\": \"ws\", \"type\": \"none\", \"host\": \"$vm_direct_host\", \"path\": \"/$uuid-vm\", \"tls\": \"$vm_direct_tls\", \"sni\": \"$vm_direct_host\", \"allowInsecure\": \"$generic_link_insecure\"}" | base64 -w0)"
+vm_link="vmess://$(echo "{ \"v\": \"2\", \"ps\": \"$(direct_node_name vmess-ws)\", \"add\": \"$client_addr_json\", \"port\": \"$client_port_vm_ws\", \"id\": \"$uuid\", \"aid\": \"0\", \"scy\": \"auto\", \"net\": \"ws\", \"type\": \"none\", \"host\": \"$vm_direct_host\", \"path\": \"/$uuid-vm\", \"tls\": \"$vm_direct_tls\", \"sni\": \"$vm_direct_host\", \"allowInsecure\": \"$generic_link_insecure\"$vm_direct_pin}" | base64 -w0)"
 append_share_link "$vm_link"
 echo
 sbvmpt(){
@@ -8594,6 +9070,7 @@ rm -f "$HOME/lun/.cdn_sbox_entries" "$HOME/lun/.cdn_sbox_tags" "$HOME/lun/.cdn_c
 if [ -s "$HOME/lun/chain_routes.json" ]; then
 cluster_cmd chain-subscriptions || return 1
 fi
+tsubasa_append_if_available
 if restart_subscription_service; then
 show_subscription_links
 elif [ "${LUN_CHAIN_REBUILD:-no}" = yes ]; then
@@ -8729,6 +9206,9 @@ echo "协议配置重建完成，已保留一份上次可用快照。"
 
 cleandel(){
 keep_entry=$1
+if [ "$keep_entry" != keep-entry ] && [ -d "$HOME/lun/tsubasa" ]; then
+tsubasa_service remove || { red_line "Tsubasa 未能停止，已取消卸载。"; return 1; }
+fi
 multiuser_service_stop
 visit_monitor_service_stop
 hy2_hop_apply "" "" || yellow_line "Lun 跳跃规则清理未完成，其他回源规则未修改。"
@@ -8774,6 +9254,7 @@ netfilter-persistent save >/dev/null 2>&1
 rc-service iptables save >/dev/null 2>&1
 rc-service ip6tables save >/dev/null 2>&1
 fi
+return 0
 }
 factory_reset(){
 chain_require_empty || return 1
@@ -8797,6 +9278,10 @@ printf "确认清空配置？输入 yes 确认，其他取消："
 IFS= read -r confirm
 fi
 [ "$confirm" = "yes" ] || { echo "已取消。"; return 1; }
+if [ -d "$HOME/lun/tsubasa" ]; then
+tsubasa_service remove || return 1
+rm -f "$HOME/lun/tsubasa/server.toml" "$HOME/lun/tsubasa/port"
+fi
 [ ! -d "$HOME/lun/snell" ] || snell_service remove >/dev/null 2>&1 || true
 rm -f "$HOME/lun/snell/config.json" "$HOME/lun/snell/psk" "$HOME/lun/port_snell"
 remove_lun_firewall_rules
@@ -9172,6 +9657,7 @@ address=$(multiuser_config_value singbox_api)
 }
 
 sync_lun_runtime(){ (
+acme_setup_reconciliation || yellow_line "自动证书部署检查失败，请检查 ACME 来源和 crontab；继续检查内核。"
 update_installed_core xray || return 1
 update_installed_core sing-box || return 1
 local mu_dir generation pending cleaned recovery lock_attempt upgrade_state cleanup_legacy=no agent_updated=no
@@ -9191,7 +9677,7 @@ flock -n 7 && break
 sleep 1
 done
 [ "$lock_attempt" -lt 45 ] || { red_line "无法取得多用户升级锁，请稍后重试。"; return 1; }
-if ! grep -Fq -- 'prepare-core-upgrade' "$mu_dir/lun_agent.py" 2>/dev/null; then
+if ! grep -Fq -- 'render-subscriptions' "$mu_dir/lun_agent.py" 2>/dev/null; then
 multiuser_download_agent || return 1
 agent_updated=yes
 fi
@@ -9317,7 +9803,7 @@ lun_reopen_updated_menu(){
 local entry=${LUN_UPDATED_ENTRY:-}
 [ -n "$entry" ] && [ -r "$entry" ] || return 1
 # A fresh menu must load saved state, not treat inherited protocol picks as installation arguments.
-unset vlpt vmpt vwpt hypt tupt xhpt vxpt anpt sspt arpt sopt xupt xcpt nvpt snpt
+unset vlpt vmpt vwpt hypt tupt xhpt vxpt anpt sspt arpt sopt xupt xcpt nvpt snpt tspt
 unset vlp vmp vwp hyp tup xhp vxp anp ssp arp sop xup xcp nvp snp vmag wap
 unset port_vl_re port_vm_ws port_vw port_hy2 port_tu port_xh port_vx port_an port_ar port_ss port_so port_xu port_xc port_nv port_snell
 unset uuid reym ym_vl_re domain certmode acme_email acme_dns name warp oap ippz
@@ -9415,6 +9901,7 @@ exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null)
 cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
 case "$cmd" in *"/lun/modules/cluster/lun_cluster.py"*" serve"*) return 1 ;; esac
 case "$exe" in
+*/lun/tsubasa/*) return 1 ;;
 */lun/*|*/agsbx/*) return 0 ;;
 esac
 case "$cmd" in
@@ -9478,7 +9965,7 @@ return 1
 protocol_port_reserved(){
 p=$1
 p_public=$(client_port "$p")
-for used in "$port_xh" "$port_vx" "$port_vw" "$port_vl_re" "$port_ss" "$port_an" "$port_ar" "$port_vm_ws" "$port_so" "$port_hy2" "$port_tu" "$port_xu" "$port_xc" "$port_nv" "${port_snell:-}"; do
+for used in "$port_xh" "$port_vx" "$port_vw" "$port_vl_re" "$port_ss" "$port_an" "$port_ar" "$port_vm_ws" "$port_so" "$port_hy2" "$port_tu" "$port_xu" "$port_xc" "$port_nv" "${port_snell:-}" "${tspt:-}"; do
 [ -n "$used" ] || continue
 [ -n "${LUN_IGNORE_PROTOCOL_PORT:-}" ] && [ "$used" = "$LUN_IGNORE_PROTOCOL_PORT" ] && continue
 used_public=$(client_port "$used")
@@ -9487,7 +9974,7 @@ used_public=$(client_port "$used")
 [ "$used" = "$p_public" ] && return 0
 [ "$used_public" = "$p_public" ] && return 0
 done
-for file in "$HOME/lun/port_xh" "$HOME/lun/port_vx" "$HOME/lun/port_vw" "$HOME/lun/port_vl_re" "$HOME/lun/port_ss" "$HOME/lun/port_an" "$HOME/lun/port_ar" "$HOME/lun/port_vm_ws" "$HOME/lun/port_so" "$HOME/lun/port_hy2" "$HOME/lun/port_tu" "$HOME/lun/port_xu" "$HOME/lun/port_xc" "$HOME/lun/port_nv" "$HOME/lun/port_snell"; do
+for file in "$HOME/lun/port_xh" "$HOME/lun/port_vx" "$HOME/lun/port_vw" "$HOME/lun/port_vl_re" "$HOME/lun/port_ss" "$HOME/lun/port_an" "$HOME/lun/port_ar" "$HOME/lun/port_vm_ws" "$HOME/lun/port_so" "$HOME/lun/port_hy2" "$HOME/lun/port_tu" "$HOME/lun/port_xu" "$HOME/lun/port_xc" "$HOME/lun/port_nv" "$HOME/lun/port_snell" "$HOME/lun/tsubasa/port"; do
 [ -s "$file" ] || continue
 used=$(cat "$file" 2>/dev/null)
 [ -n "$used" ] || continue
@@ -9754,6 +10241,10 @@ if ! port_valid "$val"; then
 echo "端口必须是 1-65535 的数字。"
 continue
 fi
+if [ "$var" = tspt ] && ! mapped_public_port "$val" >/dev/null; then
+echo "请先登记 Tsubasa 的公网 UDP → 内网端口映射。"
+continue
+fi
 if [ "$var" = snpt ] && ! mapped_public_port "$val" >/dev/null; then
 echo "Snell v6 需要已登记的公网 TCP → 内网端口映射，请先设置映射或重新输入。"
 continue
@@ -9776,7 +10267,7 @@ echo "端口 $val 已被当前 Lun 协议/订阅占用，请换一个。"
 fi
 continue
 fi
-if [ "$var" = snpt ] && port_in_use "$val"; then
+if { [ "$var" = snpt ] || [ "$var" = tspt ]; } && port_in_use "$val"; then
 echo "端口 $val 已被占用，请选择另一个端口。"
 continue
 fi
@@ -9809,6 +10300,7 @@ load_installed_protocol_flags(){
 [ -s "$HOME/lun/port_xc" ] && { xcpt=$(cat "$HOME/lun/port_xc"); xcp=yes; port_xc=$xcpt; }
 [ -s "$HOME/lun/port_nv" ] && { nvpt=$(cat "$HOME/lun/port_nv"); nvp=yes; port_nv=$nvpt; }
 [ -s "$HOME/lun/port_snell" ] && { snpt=$(cat "$HOME/lun/port_snell"); snp=yes; port_snell=$snpt; }
+[ -s "$HOME/lun/tsubasa/port" ] && tspt=$(cat "$HOME/lun/tsubasa/port")
 return 0
 }
 
@@ -9829,7 +10321,8 @@ for item in \
 "VLESS XHTTP TLS UDP:$HOME/lun/port_xu" \
 "VLESS XHTTP TLS TCP/UDP:$HOME/lun/port_xc" \
 "NaiveProxy H2/H3:$HOME/lun/port_nv" \
-"Snell v6:$HOME/lun/port_snell"; do
+"Snell v6:$HOME/lun/port_snell" \
+"Tsubasa:$HOME/lun/tsubasa/port"; do
 label=${item%%:*}
 file=${item#*:}
 if [ -s "$file" ]; then
@@ -9966,8 +10459,8 @@ addresses=$(subscription_addresses)
 echo "**********************************************************"
 for subip in $addresses; do
 suburl="$subip:$showpublicport/$showsubtoken"
-green_line "Clash/Mihomo订阅地址：http://$suburl/clmi.yaml"
-green_line "Sing-box订阅地址：http://$suburl/sbox.json"
+[ ! -s "$HOME/lun/clmi.yaml" ] || green_line "Clash/Mihomo订阅地址：http://$suburl/clmi.yaml"
+[ ! -s "$HOME/lun/sbox.json" ] || green_line "Sing-box订阅地址：http://$suburl/sbox.json"
 green_line "聚合协议订阅地址：http://$suburl/jhsub.txt"
 done
 echo "**********************************************************"
@@ -11054,6 +11547,9 @@ done
 
 refresh_subscription_share(){
 lun_python_ensure basic || return 1
+if [ -s "$HOME/lun/tsubasa/port" ] && [ ! -s "$HOME/lun/uuid" ]; then
+(umask 077; python3 -c 'import uuid; print(uuid.uuid4())' > "$HOME/lun/uuid") || return 1
+fi
 if multiuser_enabled; then
 multiuser_cmd reconcile >/dev/null 2>&1 || { red_line "多用户订阅配置修复失败。"; return 1; }
 multiuser_service_start >/dev/null 2>&1 || { red_line "多用户订阅服务启动失败。"; return 1; }
@@ -11145,6 +11641,7 @@ fi
 echo " 3. 设置订阅 IPv4/IPv6 输出"
 echo " 4. 服务器身份 / 节点命名"
 [ ! -s "$HOME/lun/port_snell" ] || echo " 5. 私下导出 Snell v6（仅 SSH）"
+[ ! -s "$HOME/lun/tsubasa/port" ] || echo " 6. 单独导出 Tsubasa 链接（Yamabiko / LunBox）"
 echo " 0. 返回"
 printf "请选择："
 IFS= read -r c
@@ -11154,6 +11651,7 @@ case "$c" in
 3) prompt_subscription_ip_mode; rc=$?; [ "$rc" = 2 ] && continue; refresh_subscription_share; LUN_MENU_ACTION=menu; ui_pause; continue ;;
 4) server_identity_menu ;;
 5) snell_export_menu; [ "$?" = 2 ] || ui_pause ;;
+6) tsubasa_export; ui_pause ;;
 0|"") LUN_MENU_ACTION=menu; return ;;
 *) echo "输入错误。" ;;
 esac
@@ -13644,6 +14142,7 @@ case "$1" in
 13) echo "VLESS XHTTP TLS TCP/UDP" ;;
 14) echo "NaiveProxy H2/H3" ;;
 15) echo "Snell v6" ;;
+16) echo "Tsubasa" ;;
 esac
 }
 
@@ -13653,6 +14152,7 @@ case "$1" in
 13) echo "直连 / CDN优选(TCP、UDP需公网443) / 端口回源" ;;
 10|11|12) echo "仅直连UDP/QUIC（无CDN、回源、隧道）" ;;
 15) echo "仅直连TCP（允许在 TCP 内转发 UDP；无 CDN、回源、隧道）" ;;
+16) echo "仅直连 UDP（独立 TUN 网关，不支持 CDN、回源、隧道）" ;;
 *) echo "仅直连（无CDN、回源、隧道）" ;;
 esac
 }
@@ -13673,7 +14173,7 @@ esac
 
 protocol_table_rows(){
 printf '编号|状态|协议|监听端口|公网端口|直连|CDN优选|端口回源|CF隧道\n'
-for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
 label=$(protocol_label "$id")
 port=$(protocol_current_port "$id")
 if [ -n "$port" ]; then
@@ -13732,6 +14232,7 @@ case "$1" in
 13) echo xcpt ;;
 14) echo nvpt ;;
 15) echo snpt ;;
+16) echo tspt ;;
 esac
 }
 
@@ -13765,18 +14266,19 @@ case "$1" in
 13) unset xcpt xcp port_xc ;;
 14) unset nvpt nvp port_nv ;;
 15) unset snpt snp port_snell ;;
+16) unset tspt ;;
 esac
 }
 
 clear_all_protocol_picks(){
-for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
 clear_protocol_pick "$id"
 done
 }
 
 protocol_count(){
 count=0
-for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
 [ -n "$(protocol_current_port "$id")" ] && count=$((count + 1))
 done
 printf '%s\n' "$count"
@@ -13810,6 +14312,7 @@ case "$id" in
 10|11|12) yellow_line "$label 使用 UDP/QUIC，请确认公网端口及服务商映射已放行 UDP。" ;;
 14) yellow_line "NaiveProxy 必须使用与服务域名匹配的公开可信证书。" ;;
 15) yellow_line "Snell v6 使用独立内核，不用证书；NAT 请预留 TCP 映射。安装后从“节点订阅分享”私下导出配置。" ;;
+16) yellow_line "Tsubasa 使用独立 UDP 端口和 TUN 网关，需要 NET_ADMIN；仅限非商业使用。共享密钥会进入自用及联邦聚合订阅，请勿转发。" ;;
 esac
 prompt_port "$label" "$var" "" "$(protocol_cf_port_kind "$id")"
 }
@@ -13865,7 +14368,7 @@ load_installed_protocol_flags
 while :; do
 ui_title "Lun 快速修改单个协议端口"
 found=
-for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+for id in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
 current=$(protocol_current_port "$id")
 [ -n "$current" ] || continue
 found=yes
@@ -13894,6 +14397,7 @@ rc=$?
 [ "$rc" = 3 ] && return 2
 [ "$rc" = 0 ] || continue
 refresh_protocol_flags
+if [ "$var" = tspt ]; then LUN_MENU_ACTION=tsubasa-apply; return 0; fi
 auto_configure_cdn_edge_port
 new_port=$(protocol_current_port "$id")
 green_line "$label 将从 $current 改为 $new_port；其它协议端口保持不变。"
@@ -13918,7 +14422,8 @@ for item in \
 "VLESS XHTTP TLS UDP:$port_xu" \
 "VLESS XHTTP TLS TCP/UDP:$port_xc" \
 "NaiveProxy H2/H3:$port_nv" \
-"Snell v6:${port_snell:-}"; do
+"Snell v6:${port_snell:-}" \
+"Tsubasa:${tspt:-}"; do
 label=${item%%:*}
 port=${item#*:}
 [ -n "$port" ] || continue
@@ -14291,9 +14796,13 @@ fi
 guided_progress
 pick_protocols
 rc=$?
-if [ "$rc" = 0 ] && [ "$snp" = yes ] && ! legacy_protocol_selected; then
+if [ "$rc" = 0 ] && { [ "$snp" = yes ] || [ -n "${tspt:-}" ]; } && ! legacy_protocol_selected; then
 sub=
-yellow_line "仅选 Snell v6：跳过域名、证书和 HTTP 订阅，安装后通过 SSH 私下导出。"
+yellow_line "仅选私下导出协议：跳过域名、证书和 HTTP 订阅。"
+step=6 && continue
+fi
+if [ "$rc" = 0 ] && [ "${prior_tsu:-}" != "${tspt:-}" ] && [ "${prior_legacy:-}" = "$(legacy_protocol_pick_state)" ] && [ "${prior_snell:-}" = "${snpt:-}" ]; then
+yellow_line "仅变更 Tsubasa，其他内核保持原样。"
 step=6 && continue
 fi
 [ "$rc" = 0 ] && step=3 && continue
@@ -14322,7 +14831,7 @@ confirm_guided_install
 rc=$?
 [ "$rc" = 0 ] && break
 if [ "$rc" = 2 ]; then
-if [ "$snp" = yes ] && ! legacy_protocol_selected; then step=2; else step=4; fi
+if { [ "$snp" = yes ] || [ -n "${tspt:-}" ]; } && ! legacy_protocol_selected; then step=2; else step=4; fi
 continue
 fi
 return 1
@@ -14628,6 +15137,7 @@ ui_pause
 }
 
 stop_lun_services(){
+[ ! -s "$HOME/lun/tsubasa/port" ] || tsubasa_service stop
 multiuser_service_stop
 stop_lun_owned_processes
 if lun_has_systemd; then
@@ -14701,7 +15211,7 @@ done
 }
 
 install_protocol_menu(){
-local prior_legacy prior_snell
+local prior_legacy prior_snell prior_tsu flow
 while :; do
 ui_title "Lun 安装 / 协议管理"
 echo " 1. 引导式安装 / 新建协议"
@@ -14711,19 +15221,23 @@ echo " 0. 返回"
 printf "请选择 [0-3]："
 IFS= read -r c
 case "$c" in
-1) guided_install; rc=$?; [ "$rc" = 0 ] && { { [ -x "$HOME/lun/xray" ] || [ -x "$HOME/lun/sing-box" ] || [ -s "$HOME/lun/snell/config.json" ]; } && LUN_MENU_ACTION=rep || LUN_MENU_ACTION=install; return; } ;;
-2)
-prior_legacy=
-if [ -s "$HOME/lun/xr.json" ] || [ -s "$HOME/lun/sb.json" ] || [ -s "$HOME/lun/snell/config.json" ]; then
+1|2)
+flow=$c
 load_installed_protocol_flags
 prior_legacy=$(legacy_protocol_pick_state)
 prior_snell=${snpt:-}
-fi
-pick_protocols; rc=$?
+prior_tsu=${tspt:-}
+if [ "$flow" = 1 ]; then guided_install; rc=$?; else pick_protocols; rc=$?; fi
 if [ "$rc" = 0 ]; then
 LUN_MENU_ACTION=rep
-if [ -n "$prior_legacy" ] && [ "$prior_legacy" = "$(legacy_protocol_pick_state)" ] && [ "$prior_snell" != "${snpt:-}" ]; then
+if [ "$flow" = 1 ] && [ ! -x "$HOME/lun/xray" ] && [ ! -x "$HOME/lun/sing-box" ] && [ ! -s "$HOME/lun/snell/config.json" ]; then LUN_MENU_ACTION=install; fi
+if [ "$prior_tsu" != "${tspt:-}" ]; then LUN_TSUBASA_PENDING=yes; fi
+if [ "$prior_legacy" = "$(legacy_protocol_pick_state)" ]; then
+if [ "$prior_snell" != "${snpt:-}" ] && [ "$flow" = 2 ] && [ -n "$(printf '%s' "$prior_legacy" | tr -d '|')$prior_snell" ]; then
 LUN_MENU_ACTION=snell-apply
+elif [ "$prior_tsu" != "${tspt:-}" ] && [ "$prior_snell" = "${snpt:-}" ]; then
+LUN_MENU_ACTION=tsubasa-apply
+fi
 fi
 else
 LUN_MENU_ACTION=menu
@@ -14903,6 +15417,7 @@ IFS= read -r c
 case "$c" in
 1)
 vps_port_menu; rc=$?; [ "$rc" = 2 ] && continue
+[ "$LUN_MENU_ACTION" != tsubasa-apply ] || return
 [ "$rc" = 3 ] && LUN_MENU_ACTION=rep || LUN_MENU_ACTION=list
 return
 ;;
@@ -14944,13 +15459,15 @@ echo " 1. 重启服务"
 echo " 2. 停止服务"
 echo " 3. 查看运行日志"
 echo " 4. 更新本机 Lun 脚本（同时检查 Xray / Sing-box 与已启用的联邦组件）"
+echo " 5. Tsubasa 独立内核（更新 / 回退 / 重启 / 停用）"
 echo " 0. 返回"
-printf "请选择 [0-4]（输入 0 返回）："
+printf "请选择 [0-5]（输入 0 返回）："
 IFS= read -r c
 case "$c" in
 1) LUN_MENU_ACTION=res; return ;;
 2) stop_lun_services; echo "已停止 Lun 服务。"; exit ;;
 3) log_menu ;;
+5) tsubasa_menu ;;
 4)
 update_local_lun_bundle || true
 ui_pause
@@ -15057,7 +15574,7 @@ return 1
 fi
 fi
 python3 -m py_compile "$mu_tmp" >/dev/null 2>&1 || { rm -f "$mu_tmp"; red_line "下载的多用户代理程序语法校验失败。"; return 1; }
-grep -Fq 'prepare-core-upgrade' "$mu_tmp" || { rm -f "$mu_tmp"; red_line "多用户程序版本过旧，已保留现有组件。"; return 1; }
+grep -Fq 'prepare-core-upgrade' "$mu_tmp" && grep -Fq 'render-subscriptions' "$mu_tmp" || { rm -f "$mu_tmp"; red_line "多用户程序版本过旧，已保留现有组件。"; return 1; }
 mv -f "$mu_tmp" "$mu_target" || return 1
 chmod 700 "$mu_target"
 cat > "$mu_dir/lun-agent" <<EOF
@@ -16380,6 +16897,7 @@ echo "12. VLESS XHTTP TLS UDP 【实验】H3-only 直连，适合测试 XHTTP/QU
 echo "13. VLESS XHTTP TLS TCP/UDP【进阶】直连兼顾 TCP/UDP，并可生成 CDN-TCP。UDP 必须献祭本机公网443端口，否则只输出 TCP 节点。隐蔽：较高。｜$(protocol_route_capabilities 13)"
 echo "14. NaiveProxy H2/H3   【公开证书场景】HTTP CONNECT 特征接近普通 Web TLS，适合有正式域名证书的直连节点。｜$(protocol_route_capabilities 14)"
 echo "15. Snell v6           【可选直连】适合支持 Snell 的客户端，不需要域名和证书；用 SSH 私下导出密钥。｜$(protocol_route_capabilities 15)"
+echo "16. Tsubasa            【独立可选】适合丢包线路，纠错会额外消耗流量。需要 Linux TUN，客户端用 LunBox 或 Yamabiko。｜$(protocol_route_capabilities 16)"
 yellow_line "UDP/QUIC 协议需同时放行服务商 UDP、云安全组、系统防火墙；NAT 还需 UDP 映射。"
 red_line "NaiveProxy 必须使用与域名匹配的公开可信证书，不接受自签或 Cloudflare Origin CA。"
 }
@@ -16467,6 +16985,7 @@ done
 
 if [ "$LUN_MENU_REQUEST" = yes ]; then
 lun_finish_legacy_runtime_upgrade
+acme_setup_reconciliation menu || yellow_line "自动证书部署检查失败，请检查 ACME 来源和 crontab。"
 lun_splash
 lun_menu_prepare
 lun_menu
@@ -16474,6 +16993,7 @@ case "$LUN_MENU_ACTION" in
 install) set -- ;;
 rep) set -- rep ;;
 snell-apply) set -- snell-apply ;;
+tsubasa-apply) set -- tsubasa-apply ;;
 list) set -- list ;;
 res) set -- res ;;
 upx) set -- upx ;;
@@ -16482,6 +17002,18 @@ del) set -- del ;;
 *) exit ;;
 esac
 fi
+
+case "${1:-}" in
+tsubasa-update) tsubasa_change update; exit $? ;;
+tsubasa-rollback) tsubasa_change rollback; exit $? ;;
+tsubasa-export) tsubasa_export; exit $? ;;
+tsubasa-apply) [ "$LUN_MENU_REQUEST" = yes ] || exit 1; tsubasa_apply_selection; exit $? ;;
+rep|"")
+if [ -n "${tspt:-}" ]; then
+if ! legacy_protocol_selected && [ "$snp" != yes ]; then tsubasa_apply_selection; exit $?; fi
+[ "$tspt" = "$(cat "$HOME/lun/tsubasa/port" 2>/dev/null)" ] || LUN_TSUBASA_PENDING=yes
+fi ;;
+esac
 
 if [ "$1" = "identity-reconcile" ]; then
 local_identity_apply "$2"
@@ -16502,9 +17034,10 @@ elif [ "$1" = "cert-renew-cron" ]; then
 acme_renew_cron
 exit $?
 elif [ "$1" = "cert-deploy" ]; then
+[ "${LUN_ACME_CRON:-}" != 1 ] || exit 0
 [ "$(cat "$HOME/lun/cert_subject" 2>/dev/null)" = "$2" ] || exit 0
 [ "$(cat "$HOME/lun/cert_mode" 2>/dev/null)" = "$3" ] || exit 0
-deploy_acme_cert "$2" "$3"
+acme_reconcile_cert
 exit $?
 elif [ "$1" = "runtime-ensure" ]; then
 case "${2:-modules}" in basic|modules) ;; *) echo "用法：lun runtime-ensure basic|modules" >&2; exit 2 ;; esac
@@ -16590,12 +17123,12 @@ chain_require_empty || exit 1
 sleep 3
 LUN_CLUSTER_DESTRUCTIVE=yes
 export LUN_CLUSTER_DESTRUCTIVE
-cleandel
+cleandel || exit 1
 rm -rf sbx_update "$HOME/lun" "$HOME/weblun" "$HOME/agsbx" "$HOME/websbx"
 exit 0
 elif [ "$1" = "del" ]; then
 chain_require_empty || exit 1
-cleandel
+cleandel || exit 1
 rm -rf sbx_update "$HOME/lun" "$HOME/weblun" "$HOME/agsbx" "$HOME/websbx"
 echo "卸载完成"
 echo "Lun 已卸载完成，欢迎下次使用。" && sleep 2
@@ -16631,8 +17164,9 @@ elif [ "$1" = "list" ]; then
 refresh_subscription_outputs
 exit
 elif [ "$1" = "snell-apply" ]; then
-snell_apply_only
-exit $?
+snell_apply_only || exit 1
+if [ "${LUN_TSUBASA_PENDING:-}" = yes ]; then tsubasa_apply_selection || exit 1; fi
+exit 0
 elif [ "$1" = "snell-export" ]; then
 snell_export "${2:-sing-box}"
 exit $?
@@ -16643,6 +17177,9 @@ elif [ "$1" = "ups" ]; then
 update_installed_core sing-box
 exit $?
 elif [ "$1" = "res" ]; then
+if [ -s "$HOME/lun/tsubasa/port" ]; then
+tsubasa_service restart && tsubasa_ready "$(cat "$HOME/lun/tsubasa/port")" || yellow_line "Tsubasa 重启失败，继续处理其他内核。"
+fi
 if [ -s "$HOME/lun/snell/config.json" ]; then
 snell_service restart >/dev/null 2>&1 || yellow_line "Snell v6 服务重启失败。"
 fi
@@ -16822,7 +17359,12 @@ commit_rebuild_snapshot
 fi
 if cluster_enabled; then
 cluster_service_start || yellow_line "分布式集群服务未能自动启动。"
+if [ "${LUN_TSUBASA_PENDING:-}" != yes ]; then
 cluster_push_event
+fi
+fi
+if [ "${LUN_TSUBASA_PENDING:-}" = yes ]; then
+tsubasa_apply_selection || { cluster_push_event; red_line "其他协议已完成，独立 Tsubasa 操作失败，请单独重试。"; exit 1; }
 fi
 green_line "Lun 安装与配置校验全部完成。"
 echo

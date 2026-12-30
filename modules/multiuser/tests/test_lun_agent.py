@@ -815,6 +815,15 @@ class AgentTestCase(unittest.TestCase):
         self.assertEqual(reset["hidden_domains"], [])
         self.assertEqual(reset["allowed_domains"], [])
 
+    def test_tsubasa_shared_password_is_owner_only(self):
+        device = self.add_user()
+        owner = self.agent.load_config()["legacy_token"]
+        uri = "tsubasa://private@example.org:15300?ip=10.239.0.0%2F24&obfs=tls#tsubasa-01"
+        (self.agent.root / "jhsub.txt").write_text(uri + "\n", encoding="utf-8")
+        self.agent.render_all_subscriptions()
+        self.assertEqual((self.agent.generated / owner / "jhsub.txt").read_text().strip(), uri)
+        self.assertEqual((self.agent.generated / device["token"] / "jhsub.txt").read_text().strip(), "")
+
     def test_subscription_preserves_server_path_and_rewrites_identity(self):
         device = self.add_user()
         old = "11111111-1111-4111-8111-111111111111"

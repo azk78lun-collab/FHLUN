@@ -145,6 +145,7 @@ update_installed_core sing-box
 [[ "$HOME/lun/sing-box" -ef "$HOME/lun/snell/sing-box" ]]
 [[ $(cat "$LOG") == "download sing-box-lun-$cpu.tar.gz" ]] # recover missing binaries without starting stopped services
 
+acme_setup_reconciliation(){ :; }
 (
   # A retry may recover only its own interrupted migration, never another security operation.
   mu=$(multiuser_module_dir)
@@ -152,7 +153,7 @@ update_installed_core sing-box
   mkdir -p "$mu/data" "$pending_dir"
   printf 'fixture\n' > "$mu/config.json"
   printf 'fixture\n' > "$mu/data/lun.db"
-  printf '%s\n' 'prepare-core-upgrade' > "$mu/lun_agent.py"
+  printf '%s\n' 'prepare-core-upgrade' 'render-subscriptions' > "$mu/lun_agent.py"
   update_installed_core(){ :; }
   # BusyBox flock accepts nonblocking FD locks, not util-linux's -w.
   flock(){ [[ "$*" == '-n 7' ]]; }
@@ -185,6 +186,7 @@ update_installed_core sing-box
 )
 
 update_lun_script(){ printf 'script\n' >> "$LOG"; return "$script_rc"; }
+acme_setup_reconciliation(){ printf 'cert-check\n' >> "$LOG"; }
 export HOME="$TEMP/no-modules"
 mkdir -p "$HOME/lun"
 cluster_update_from_installed_script(){ printf 'federation\n' >> "$LOG"; return "$cluster_rc"; }
@@ -194,7 +196,7 @@ update_installed_core(){ printf '%s\n' "$1" >> "$LOG"; [[ $1 != "$fail_engine" ]
 script_rc=0 cluster_rc=0 fail_engine=none
 : > "$LOG"
 update_local_lun_bundle
-[[ $(cat "$LOG") == $'script\nfederation\nxray\nsing-box' ]]
+[[ $(cat "$LOG") == $'script\nfederation\ncert-check\nxray\nsing-box' ]]
 script_rc=1
 : > "$LOG"
 if update_local_lun_bundle; then exit 1; fi
@@ -202,7 +204,7 @@ if update_local_lun_bundle; then exit 1; fi
 script_rc=0 fail_engine=xray
 : > "$LOG"
 if update_local_lun_bundle; then exit 1; fi
-[[ $(cat "$LOG") == $'script\nfederation\nxray' ]]
+[[ $(cat "$LOG") == $'script\nfederation\ncert-check\nxray' ]]
 fail_engine=none cluster_rc=1
 : > "$LOG"
 if update_local_lun_bundle; then exit 1; fi

@@ -1,8 +1,16 @@
 # Lun 更新日志 Changelog
 
-Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.12.1`。
+Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.30.1`。
 
-Bilingual update history for Lun, newest date first. The current script version is `V26.12.12.1`.
+Bilingual update history for Lun, newest date first. The current script version is `V26.12.30.1`.
+
+## 2026 年 12 月 30 日
+
+- `V26.12.30.1`：修复从 acme.sh 导入的证书续签后未部署的问题。升级时补齐每日检查，部署失败回滚并在下次检查重试，不强制重新签发。/ Deploy renewed acme.sh imports, restore missing daily checks on upgrade, and retry failed deployments after rollback without forcing reissuance.
+
+## 2026 年 12 月 28 日
+
+- `V26.12.28.1`：新增可选协议 16 Tsubasa，支持个人与联邦聚合订阅、独立导出、签名更新和内核回退。/ Add optional Tsubasa UDP gateway with personal and federated mixed subscriptions, standalone links, signed updates and rollback.
 
 ## 2026 年 12 月 12 日
 

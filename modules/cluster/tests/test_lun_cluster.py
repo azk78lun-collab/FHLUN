@@ -483,6 +483,7 @@ class ClusterTestCase(unittest.TestCase):
             "location": {"country_code": "DE", "city": "Frankfurt"},
         }, role="child")
         node_name = "[德国-法兰克福]vless-xhttp-tls-tcp-02"
+        tsubasa = "tsubasa://test@198.51.100.2:15300?ip=10.239.0.0%2F24&obfs=tls#tsubasa-02"
         snapshot = {
             "status": {
                 "node_id": child_id, "public_host": "198.51.100.2", "public_port": 21000,
@@ -492,7 +493,7 @@ class ClusterTestCase(unittest.TestCase):
             "profile_key": "legacy",
             "files": {
                 "jhsub.txt": base64.b64encode(
-                    f"vless://11111111-1111-4111-8111-111111111111@198.51.100.2:443#{node_name}\n".encode()
+                    f"vless://11111111-1111-4111-8111-111111111111@198.51.100.2:443#{node_name}\n{tsubasa}\n".encode()
                 ).decode(),
                 "clmi.yaml": base64.b64encode(b"proxies: []\nproxy-groups: []\nrules: []\n").decode(),
                 "sbox.json": base64.b64encode(b'{"inbounds":[],"outbounds":[],"route":{"rules":[]}}').decode(),
@@ -514,7 +515,14 @@ class ClusterTestCase(unittest.TestCase):
         generated = list((self.root / "modules" / "cluster" / "generated").glob("*/jhsub.txt"))
         self.assertTrue(generated)
         self.assertTrue(any(node_name in path.read_text(encoding="utf-8") for path in generated))
+        self.assertTrue(any(tsubasa in path.read_text(encoding="utf-8") for path in generated))
         self.cluster = lun_cluster.Cluster(self.root)
+        self.cluster.record_snapshot({**snapshot, "profile_key": "device"})
+        managed = self.cluster.aggregate("all", "device")["jhsub.txt"]
+        self.assertIn(node_name, managed)
+        self.assertNotIn("tsubasa:", managed)
+        (self.root / "jhsub.txt").write_text(tsubasa)
+        self.assertNotIn("jhsub.txt", self.cluster.local_snapshot("missing")["files"])
 
     def test_minoh_names_are_canonicalized_to_osaka_in_all_subscriptions(self) -> None:
         node_id = "c" * 32

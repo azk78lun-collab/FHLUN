@@ -29,6 +29,8 @@ lun
 
 公开证书每日自动检查续期：有匹配且兼容的站点时优先借助现有 Nginx 完成验证，不停服务；已有验证段可能与自动插入冲突，或必须独占 TCP 80 时，只临时暂停可识别、可恢复的服务，验证成功、失败或超时后恢复。未知进程不会被强制结束。续期后的证书同时部署到 Lun 和已登记的 Nginx 证书路径，重载正在运行的服务；匹配域名的订阅自动恢复 HTTPS，保留原端口和 Token。部署或服务验证失败会回滚。续期结果保存在 `~/lun/acme_renew.log` 和 `~/lun/acme_renew.status`，不再静默忽略。
 
+从本机 `~/.acme.sh` 导入的证书也会跟踪原签发目录。更新脚本、导入证书或首次打开旧版菜单时，Lun 会补齐每日检查，并尝试部署已签发的新证书。检查本身不强制续签；部署失败会在下次检查重试。其他目录手动导入的证书、自签证书和 Origin CA 不会因域名相同被替换。
+
 ## 终端菜单
 
 无参数运行 `lun` 会进入风火轮多协议交互面板，顶部显示系统、IP、内核、协议、证书、节点订阅分享和 Argo 状态，下方提供：
@@ -52,7 +54,7 @@ lun
 
 “分布式服务器集群”精简为：1. 服务器管理、2. 添加服务器、3. 刷新并查看聚合订阅、4. 同步成员状态、5. 更新与维护、6. 集群设置、7. 链式代理（手动配置）。单台配置、批量操作、地区和移除归入服务器管理；“同步 CDN 优选池”位于“5. 更新与维护 → 2”，与一键更新、状态修复及备份恢复放在同一模块。
 
-引导式安装会按轻量流程询问 VPS 类型、端口池、协议/端口、服务域名、证书模式、节点订阅分享并最终确认。协议选择和增删改界面共用带边框的对齐表格，分别显示选择状态、监听/公网端口以及直连、CDN 优选、端口回源、CF 隧道能力，支持项使用绿色 `✓`；表格由脚本按终端显示宽度排版，不依赖系统 `column` 命令。中间步骤只显示单行进度，完整配置只在最终确认时显示一次；NAT 映射显示组数，不反复展开整张映射表。普通 VPS 只显示“端口/端口池”；只有选择 NAT VPS 后才显示“内网端口/公网端口/映射”。详细的 NAT、Cloudflare、证书和 15 项协议特点统一放在“使用说明 / 协议特点”。“入口网络管理”提供 VPS 类型/端口池、单协议快速改端口、CDN/CF 优选、一键优选 CDN 节点、Cloudflare Origin Rules（手动登记或 API 自动部署）、CF 隧道/Argo 和 CDN 诊断；普通 VPS 与 NAT VPS 均可使用 Origin Rules，只有操作系统/NAT 公网端口映射仍为 NAT 专用。每一步输入 `0` 返回上一级，非法域名或端口会停留在当前输入层。
+引导式安装会按轻量流程询问 VPS 类型、端口池、协议/端口、服务域名、证书模式、节点订阅分享并最终确认。协议选择和增删改界面共用带边框的对齐表格，分别显示选择状态、监听/公网端口以及直连、CDN 优选、端口回源、CF 隧道能力，支持项使用绿色 `✓`；表格由脚本按终端显示宽度排版，不依赖系统 `column` 命令。中间步骤只显示单行进度，完整配置只在最终确认时显示一次；NAT 映射显示组数，不反复展开整张映射表。普通 VPS 只显示“端口/端口池”；只有选择 NAT VPS 后才显示“内网端口/公网端口/映射”。详细的 NAT、Cloudflare、证书和 16 项协议特点统一放在“使用说明 / 协议特点”。“入口网络管理”提供 VPS 类型/端口池、单协议快速改端口、CDN/CF 优选、一键优选 CDN 节点、Cloudflare Origin Rules（手动登记或 API 自动部署）、CF 隧道/Argo 和 CDN 诊断；普通 VPS 与 NAT VPS 均可使用 Origin Rules，只有操作系统/NAT 公网端口映射仍为 NAT 专用。每一步输入 `0` 返回上一级，非法域名或端口会停留在当前输入层。
 
 “安装 / 协议管理 → 3. 按需配置”先选择需要的功能，不再默认执行整套 Cloudflare 配置：
 
@@ -81,6 +83,14 @@ Argo 隧道可在“入口网络管理” → “CF 隧道 / Argo”里单独设
 Argo 优选入口使用独立变量 `argoip`，不复用普通 CDN 的 `cfip`。WS 保留原有 TLS 443 和 HTTP 80 变体；XHTTP 默认使用隧道域名，优选地址可选，仅输出 HTTPS 443 的 `packet-up` 节点。“诊断隧道回源”按所选协议检查本机监听和 Cloudflare 边缘响应；它不代替客户端代理端到端测试。
 
 “高级设置” → “VLESS WS Vision”可将协议 4 从原 WS ENC 模式切换为 ENC + Vision。默认关闭；开启需 Xray 26.3.27 或更新版本，并需刷新客户端订阅，原 WS 链接不再适用。关闭后恢复原模式，不改 UUID、ENC 密钥、端口或路径。XHTTP 隧道和 WS Vision 节点通过通用订阅导出，推荐使用新版 Xray 客户端（例如 v2rayN 选 Xray 内核）；不向未经验证的 Clash、Sing-box 配置写入这些组合。
+
+### Tsubasa（协议 16）
+
+- 在「安装 / 协议管理 → 增删改协议」输入 `16`，选一个空闲 UDP 端口。也可以用 `tspt=15300 bash /usr/bin/lun` 单独安装。NAT 先登记 UDP 映射，例如 `55123-15300`。不走 CDN、Origin Rules 或 CF 隧道。
+- 初装从[上游 v313.33](https://github.com/AFK-in-RL/tsubasa/releases/tag/v313.33) 按需下载并核对 Linux amd64 / arm64 发布包，只运行 `tsubasa-tun`。要求 root、systemd 或 OpenRC、TUN、NET_ADMIN、IPv4 出口、ip、sysctl 及 iptables 或 nft。运行时建立独立网卡 `luntsu0`，由内核配置隧道网段转发和 NAT；关闭上游空闲 UDP 端口接管。纠错会增加流量。商业使用需另获[上游授权](https://github.com/AFK-in-RL/tsubasa/blob/v313.33/LICENSE)。
+- 启用后，在「节点订阅分享 → 1」复制以 `jhsub.txt` 结尾的聚合订阅，添加到 LunBox 的订阅分组并刷新。自用联邦聚合订阅同样包含协议 16。LunBox 支持混合导入；其他客户端可能忽略未知协议。Clash/Mihomo 和 Sing-box 配置不加入 Tsubasa。
+- 也可用「节点订阅分享 → 6」或 `lun tsubasa-export` 单独导出到 [Yamabiko](https://github.com/AFK-in-RL/yamabiko)。Tsubasa 使用共享密钥，不受多用户配额管理，不发给受管设备。请先确认个人及联邦聚合链接仅自己使用，优先用 HTTPS；已分享给他人时不要开启。
+- 「服务与更新 → 5」单独检查更新、回退、重启或停用。对应命令为 `lun tsubasa-update` 和 `lun tsubasa-rollback`。官方更新器在临时副本上验证同代签名更新；配置检查通过才切换，保留上一个内核。更新不修改密钥或端口，原本停止则不启动。停用会删除配置并使旧链接失效。普通脚本和集群更新不自动升级该内核。
 
 ### Snell v6（协议 15）
 
@@ -183,6 +193,7 @@ CDN 优选池同步仅处理本机 `cfip/cdnip` 地址。合并模式为来源�
 | VLESS XHTTP TLS TCP/UDP | `xcpt` | 是（TCP；实验 UDP 443） | 是 | 否 |
 | NaiveProxy H2/H3 | `nvpt` | 否 | 否 | 否 |
 | Snell v6 | `snpt` | 否 | 否 | 否 |
+| Tsubasa | `tspt` | 否 | 否 | 否 |
 
 这里的“CF 隧道 / Argo”指通过普通 Public Hostname 发布 VLESS XHTTP、VLESS WS 或 VMess WS，不包括 Cloudflare 的专用 TCP 客户端模式。Origin Rules 只作用于 Cloudflare HTTP(S) 请求，因此 Reality、任意 TCP/UDP、QUIC/H3-only 和 Naive CONNECT 不能因为改写了端口就自动变成可用 CDN 协议。
 
