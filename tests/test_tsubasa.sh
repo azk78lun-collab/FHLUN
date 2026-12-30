@@ -143,6 +143,23 @@ for TEST_TARGET in offline 313.01 313.36 313.35; do
 done
 tsubasa_change rollback
 [[ $(tsubasa_version "$bin") == 313.33 && -e "$tmp/live" ]]
+(
+    LUN_TSUBASA_VERSION=313.34
+    TEST_TARGET=offline
+    tsubasa_download(){ cp "$dir/previous" "$1"; }
+    tsubasa_change update pinned > "$tmp/receipt"
+    grep -Fxq 'LUN_TSUBASA updated 313.34' "$tmp/receipt"
+    [[ $(tsubasa_version "$bin") == 313.34 && -e "$tmp/live" ]]
+    tsubasa_download(){ return 1; }
+    for LUN_TSUBASA_VERSION in 313.34 313.32; do
+        tsubasa_change update pinned > "$tmp/receipt"
+        grep -Fxq 'LUN_TSUBASA unchanged 313.34' "$tmp/receipt"
+    done
+    LUN_TSUBASA_VERSION=313.37
+    if tsubasa_change update pinned; then exit 1; fi
+    [[ $(tsubasa_version "$bin") == 313.34 && -e "$tmp/live" ]]
+    tsubasa_change rollback
+)
 tsubasa_service stop
 TEST_TARGET=313.34
 tsubasa_change update

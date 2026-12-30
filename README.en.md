@@ -4,8 +4,10 @@
 
 Lun is a VPS terminal script for multi-protocol proxies, CDN optimization, multi-user access and distributed server management.
 
+Supports [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16) (protocol 16, v313.91). Update, roll back or roll out its independent binary across servers without affecting Xray or sing-box.
+
 Powered by Xray, sing-box and Cloudflared, with guided menus and environment-variable installation.
-Current script version: `V26.12.30.1`.
+Current script version: `V26.12.30.2`.
 
 ## Features
 
@@ -24,7 +26,7 @@ See the [protocol capability table](docs/USAGE.zh-CN.md#协议与域名变量) f
 
 ### Protocol menu preview
 
-The preview shows the first 15 entries. No. 16, [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16), is an optional UDP gateway with its own update and rollback controls.
+The preview shows the first 15 entries. No. 16, Tsubasa, is an optional standalone UDP gateway.
 
 ![Lun protocol menu showing 15 choices, selection status, and support for direct connections, CDN, origin port routing, and Cloudflare Tunnel](docs/images/lun-protocol-panel.png)
 

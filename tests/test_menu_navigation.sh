@@ -98,6 +98,9 @@ record() { calls+="$*"$'\n'; }
 (
   load_function cluster_federation_menu
   load_function cluster_maintenance_ui
+  load_function cluster_tsubasa_update_ui
+  LUN_TSUBASA_VERSION=313.40
+  cluster_cmd() { record "$*"; }
   cluster_show_nodes() { :; }
   cluster_enabled() { return 0; }
   cluster_server_management_ui() { record servers; }
@@ -110,6 +113,12 @@ record() { calls+="$*"$'\n'; }
   # 集群 5 -> 维护 2 才能进入 CDN 同步；返回后其它入口仍能正常调度。
   cluster_federation_menu <<< $'1\n2\n3\n4\n5\n2\n0\n6\n0' >/dev/null
   [[ $calls == $'servers\nadd\nsubscriptions\nsync\ncdn\nsettings\n' ]]
+  calls=
+  cluster_maintenance_ui <<< $'5\n\n5\n02\n0' >/dev/null
+  [[ $calls == $'tsubasa-update --node-id all --version 313.40\ntsubasa-update --node-id 02 --version 313.40\n' ]]
+  calls=
+  cluster_tsubasa_update_ui <<< '0' >/dev/null || [[ $? == 2 ]]
+  [[ -z $calls ]]
 )
 (
   load_function cluster_server_management_ui

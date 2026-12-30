@@ -901,6 +901,62 @@ class ClusterTestCase(unittest.TestCase):
             else:
                 lun_cluster.os.environ["LUN_SCRIPT"] = old_script
 
+    def test_tsubasa_update_is_pinned_and_isolated(self) -> None:
+        def call(**payload):
+            return lun_cluster._execute_action_locked(self.cluster, "tsubasa.update", payload, {})
+
+        script = MODULE_PATH.parents[2] / "lun.sh"
+        with mock.patch.dict(lun_cluster.os.environ, LUN_SCRIPT=str(script)), \
+                mock.patch.object(self.cluster, "_run") as run, \
+                mock.patch.object(lun_cluster, "push_snapshot") as publish:
+            self.assertEqual(call(version="313.40"), {"status": "skipped"})
+            for bad in ({}, {"version": "next"}, {"version": "313.40", "url": "https://example.org"}):
+                with self.assertRaises(lun_cluster.ClusterError):
+                    call(**bad)
+            engine = self.root / "tsubasa"
+            engine.mkdir()
+            (engine / "port").touch()
+            with self.assertRaisesRegex(lun_cluster.ClusterError, "不完整"):
+                call(version="313.40")
+            run.assert_not_called()
+            for name in ("server.toml", "tsubasa-tun"):
+                (engine / name).touch()
+            run.return_value = mock.Mock(returncode=0, stdout="banner\nLUN_TSUBASA updated 313.40\n")
+            self.assertEqual(call(version="313.40"), {"status": "updated", "version": "313.40"})
+            self.assertEqual(run.call_args.args[0], ["bash", str(script), "tsubasa-update-pinned", "313.40"])
+            for code in (0, 1):
+                run.return_value = mock.Mock(returncode=code, stdout="no receipt", stderr="private")
+                with self.assertRaises(lun_cluster.ClusterError) as exc:
+                    call(version="313.40")
+                self.assertNotIn("private", str(exc.exception))
+            publish.assert_not_called()
+
+    def test_tsubasa_update_members_checks_receipts_and_continues(self) -> None:
+        cluster = mock.Mock()
+        cluster.trusted_federation_nodes.return_value = [
+            {"id": node, "server_number": i} for i, node in enumerate(("self", "a", "b", "c"), 1)]
+        cluster.load_config.return_value = {"node_id": "self"}
+        with mock.patch.object(lun_cluster, "execute_action") as local, \
+                mock.patch.object(lun_cluster, "send_action") as remote, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            local.return_value = {"result": {"status": "unchanged", "version": "313.41"}}
+            remote.side_effect = [lun_cluster.ClusterError("offline"),
+                                  {"result": {"status": "updated", "version": "313.30"}},
+                                  {"result": {"status": "skipped"}}]
+            self.assertEqual(lun_cluster.update_tsubasa_members(cluster, "all", "313.40"), 2)
+            cluster.trusted_federation_nodes.assert_called_once_with(include_self=True)
+            self.assertEqual(remote.call_count, 3)
+            self.assertIn("服务器 04：未配置", output.getvalue())
+            remote.assert_called_with(cluster, "c", "tsubasa.update", {"version": "313.40"},
+                                      timeout=660, coordinate_failures=False)
+            cluster.node.return_value = {"id": "revoked"}
+            with self.assertRaises(lun_cluster.ClusterError):
+                lun_cluster.update_tsubasa_members(cluster, "05", "313.40")
+            cluster.node.return_value = {"id": "self"}
+            self.assertEqual(lun_cluster.update_tsubasa_members(cluster, "01", "313.40"), 0)
+            self.assertEqual(local.call_count, 2)
+            self.assertEqual(remote.call_count, 3)
+
     def test_cluster_update_distribution_skips_source_and_excluded_nodes(self) -> None:
         master_id, source_id, target_id, excluded_id = "a" * 32, "b" * 32, "c" * 32, "d" * 32
         self.cluster.save_config({

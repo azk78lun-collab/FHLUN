@@ -4,8 +4,10 @@
 
 Lun 风火轮：集多协议代理、CDN 优选、多用户与分布式服务器管理于一体的 VPS 终端脚本。
 
+支持 [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16)（协议 16，v313.91），可独立更新、回退或按服务器批量升级，不影响 Xray 和 sing-box。
+
 基于 Xray、sing-box 与 Cloudflared，支持菜单引导和环境变量安装。
-当前脚本版本：`V26.12.30.1`。
+当前脚本版本：`V26.12.30.2`。
 
 ## 核心功能
 
@@ -26,7 +28,7 @@ CDN、隧道和订阅兼容范围见[协议能力表](docs/USAGE.zh-CN.md#协议
 
 ![Lun 协议面板：15 种协议的选择状态及直连、CDN 优选、回源和 CF 隧道支持情况](docs/images/lun-protocol-panel.png)
 
-图示为前 15 项。第 16 项 [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16) 为可选独立 UDP 网关，可单独更新与回退。
+图示为前 15 项。第 16 项 Tsubasa 为可选独立 UDP 网关。
 
 ## 快速开始
 

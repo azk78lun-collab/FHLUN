@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 
-VERSION = "0.3.12"
+VERSION = "0.3.13"
 USER_DATA_GENERATION = "singbox-1.14.4"
 CLUSTER_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 API_VERSION = 3
@@ -138,7 +138,7 @@ ACTION_NAMES = {
     "status.refresh", "subscription.refresh", "protocol.apply", "service.restart", "service.control",
     "core.update", "firewall.apply", "script.install", "agent.install", "snapshot.create",
     "snapshot.restore", "user.sync", "identity.apply", "lun.factory-reset", "lun.uninstall",
-    "cluster.update-all",
+    "cluster.update-all", "tsubasa.update",
     "role.stage", "role.discard", "role.promote", "role.rollback", "role.finalize",
     "role.children-commit", "role.children-revert", "controller.prepare",
     "controller.commit", "controller.abort", "controller.reassign",
@@ -7311,6 +7311,25 @@ def _execute_action_locked(cluster: Cluster, action: str, payload: dict[str, Any
         return install_script_payload(cluster, script, payload)
     if action == "agent.install":
         return install_agent_payload(payload)
+    if action == "tsubasa.update":
+        if (set(payload) != {"version"} or not isinstance(payload["version"], str)
+                or not re.fullmatch(r"[0-9]{3}\.[0-9]{1,4}", payload["version"])):
+            raise ClusterError("Tsubasa 更新只接受目标版本")
+        directory = cluster.root / "tsubasa"
+        if not (directory / "port").is_file() and not (directory / "server.toml").is_file():
+            return {"status": "skipped"}
+        if not all((directory / name).is_file() for name in ("port", "server.toml", "tsubasa-tun")):
+            raise ClusterError("协议 16 文件不完整，请在本机检查")
+        version = payload["version"]
+        if not script.is_file() or "tsubasa-update-pinned)" not in script.read_text(encoding="utf-8"):
+            raise ClusterError("请先同步新版 Lun 脚本")
+        result = cluster._run(["bash", str(script), "tsubasa-update-pinned", version],
+                              env=dict(os.environ, HOME=str(cluster.root.parent)),
+                              timeout=600, check=False)
+        match = re.search(r"^LUN_TSUBASA (updated|unchanged) ([0-9]+\.[0-9]+)$", result.stdout or "", re.M)
+        if result.returncode or not match:
+            raise ClusterError("Tsubasa 更新未通过，请检查脚本版本、下载和服务状态")
+        return {"status": match[1], "version": match[2]}
     if not script.exists():
         raise ClusterError("没有找到可执行的 Lun 主脚本")
     if action == "protocol.apply":
@@ -7458,6 +7477,45 @@ def wait_for_member_update(cluster: Cluster, node_id: str, expected_version: str
         # A failed probe during a planned restart is not evidence of node death.
         raise ClusterError("文件已更新，但联邦服务在重启等待期内未恢复：" + str(last_error)) from last_error
     raise ClusterError("文件已更新，但未确认新版联邦服务就绪")
+
+
+def update_tsubasa_members(cluster: Cluster, target: str, version: str) -> int:
+    """Roll out the same pinned binary without rebuilding subscriptions or coordinating revocations."""
+    if not re.fullmatch(r"[0-9]{3}\.[0-9]{1,4}", version):
+        raise ClusterError("Tsubasa 目标版本格式错误")
+    nodes = cluster.trusted_federation_nodes(include_self=True)
+    if target != "all":
+        selected = cluster.node(target)["id"]
+        nodes = [row for row in nodes if row["id"] == selected]
+    if not nodes:
+        raise ClusterError("没有可更新的可信联邦成员")
+    local = cluster.load_config()["node_id"]
+    labels = {"skipped": "未配置协议 16，跳过", "updated": "已更新", "unchanged": "无需更新"}
+    failures = 0
+    for row in nodes:
+        label = f"服务器 {int(row['server_number']):02d}"
+        payload = {"version": version}
+        try:
+            if row["id"] == local:
+                reply = execute_action(cluster, {"request_id": uuid.uuid4().hex,
+                                                "action": "tsubasa.update", "payload": payload})
+            else:
+                reply = send_action(cluster, row["id"], "tsubasa.update", payload,
+                                    timeout=660, coordinate_failures=False)
+            info = _action_result_payload(reply)
+            status = info.get("status")
+            actual = str(info.get("version", ""))
+            if not isinstance(status, str) or status not in labels:
+                raise ClusterError("未收到有效更新结果")
+            if status != "skipped" and (not re.fullmatch(r"[0-9]{3}\.[0-9]{1,4}", actual) or
+                                        tuple(map(int, actual.split("."))) < tuple(map(int, version.split(".")))):
+                raise ClusterError("未确认目标版本，请检查该成员")
+            suffix = f" v{actual}" if status != "skipped" else ""
+            print(f"{label}：{labels[status]}{suffix}", flush=True)
+        except ClusterError as exc:
+            failures += 1
+            print(f"{label}：更新失败：{exc}", flush=True)
+    return failures
 
 
 def distribute_cluster_update(cluster: Cluster, payload: dict[str, Any], source_peer: str = "local",
@@ -7866,6 +7924,9 @@ def build_parser() -> argparse.ArgumentParser:
     batch_payload = batch.add_mutually_exclusive_group()
     batch_payload.add_argument("--payload", default="{}")
     batch_payload.add_argument("--payload-file")
+    tsubasa = sub.add_parser("tsubasa-update")
+    tsubasa.add_argument("--node-id", required=True)
+    tsubasa.add_argument("--version", required=True)
     update_all = sub.add_parser("update-all")
     update_all.add_argument("--script-payload", required=True)
     update_all.add_argument("--agent-payload", required=True)
@@ -8103,6 +8164,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ClusterError("payload 必须是 JSON 对象")
             result = batch_action(cluster, re.split(r"[,\s]+", args.nodes), args.action, payload)
             print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif args.command == "tsubasa-update":
+            if update_tsubasa_members(cluster, args.node_id, args.version):
+                raise ClusterError("部分成员未完成，请先同步各成员的 Lun 脚本和联邦组件，再按编号重试")
         elif args.command == "update-all":
             script_payload = json.loads(Path(args.script_payload).read_text(encoding="utf-8"))
             agent_payload = json.loads(Path(args.agent_payload).read_text(encoding="utf-8"))

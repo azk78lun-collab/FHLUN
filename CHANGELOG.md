@@ -1,11 +1,12 @@
 # Lun 更新日志 Changelog
 
-Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.30.1`。
+Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.30.2`。
 
-Bilingual update history for Lun, newest date first. The current script version is `V26.12.30.1`.
+Bilingual update history for Lun, newest date first. The current script version is `V26.12.30.2`.
 
 ## 2026 年 12 月 30 日
 
+- `V26.12.30.2`：Tsubasa 初装升级至 [v313.91](https://github.com/AFK-in-RL/tsubasa/releases/tag/v313.91)。联邦可按编号或全部更新已配置的协议 16，保留密钥、配置与原服务状态。/ Pin new Tsubasa installs to v313.91 and add opt-in single-server or fleet updates for configured nodes, preserving keys, settings and service state.
 - `V26.12.30.1`：修复从 acme.sh 导入的证书续签后未部署的问题。升级时补齐每日检查，部署失败回滚并在下次检查重试，不强制重新签发。/ Deploy renewed acme.sh imports, restore missing daily checks on upgrade, and retry failed deployments after rollback without forcing reissuance.
 
 ## 2026 年 12 月 28 日

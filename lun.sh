@@ -4,10 +4,10 @@ lun_has_systemd(){
 command -v systemctl >/dev/null 2>&1 && test -d /run/systemd/system
 }
 
-LUN_CLUSTER_REQUIRED_VERSION=0.3.12
+LUN_CLUSTER_REQUIRED_VERSION=0.3.13
 LUN_CDNOPT_REQUIRED_VERSION=2.0.8
 LUN_SINGBOX_VERSION=1.14.4
-LUN_TSUBASA_VERSION=313.33
+LUN_TSUBASA_VERSION=313.91
 LUN_TSUBASA_PENDING=no
 LUN_MULTIUSER_GENERATION=singbox-1.14.4
 _lun_locale=$(LC_ALL=C locale -a 2>/dev/null | awk 'tolower($0) ~ /^c\.utf-?8$/ {preferred=$0} tolower($0) ~ /utf-?8$/ && !fallback {fallback=$0} END {print preferred ? preferred : fallback}')
@@ -115,7 +115,7 @@ echo "Lun 项目地址：https://github.com/azk78lun-collab/FHLUN"
 echo ""
 echo ""
 echo "风火轮一键无交互脚本"
-echo "当前版本：V26.12.30.1"
+echo "当前版本：V26.12.30.2"
 echo "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 fi
 op=$(cat /etc/redhat-release 2>/dev/null || cat /etc/os-release 2>/dev/null | grep -i pretty_name | cut -d \" -f2)
@@ -4091,8 +4091,8 @@ tsubasa_version(){
 tsubasa_download(){
 local out=$1 arch digest package url
 case "$(uname -m)" in
-x86_64|amd64) arch=amd64; digest=46380e26d8533871c59ac7d8d315532e74a373827f1d3bd2d0bf2608fb1a7764 ;;
-aarch64|arm64) arch=arm64; digest=dd48736906c2735116d4e349469b5108454e5e0ea2d9c1640d2af43d737f7934 ;;
+x86_64|amd64) arch=amd64; digest=b1f465b603c92ea756dddde5a41184ad6c17b4b33b52a8e2ca921f5c187d1837 ;;
+aarch64|arm64) arch=arm64; digest=f631b69a838027f303043095580a91d069cef3976fa6457e15a643be66fc9673 ;;
 *) red_line "Tsubasa 仅支持 Linux amd64 / arm64。"; return 1 ;;
 esac
 package="tsubasa-$LUN_TSUBASA_VERSION-linux-$arch"
@@ -4289,7 +4289,14 @@ port=$old_port
 version=$(tsubasa_version "$bin")
 [ -n "$version" ] || { red_line "无法识别当前 Tsubasa 版本。"; return 1; }
 candidate="$stage/tsubasa-tun"
-if [ "$op" = update ]; then
+if [ "$op" = update ] && [ "${2:-}" = pinned ]; then
+# A cluster rollout must never pull a newer, untested upstream release.
+if ! lun_version_is_older "$version" "$LUN_TSUBASA_VERSION"; then
+printf 'LUN_TSUBASA unchanged %s\n' "$version"
+return 0
+fi
+tsubasa_download "$candidate" || { red_line "Tsubasa v$LUN_TSUBASA_VERSION 下载或校验失败。"; return 1; }
+elif [ "$op" = update ]; then
 # The upstream updater checks its signed SHA256SUMS. It only sees an
 # isolated copy, never the running executable or our configuration.
 cp "$bin" "$candidate" && timeout 240 "$candidate" -update || {
@@ -4338,6 +4345,7 @@ mv -f "$stage/old" "$dir/previous" || return 1
 switching=no
 green_line "Tsubasa 已切换：v$version → v$next；其他内核未重启。" ;;
 esac
+if [ "$op" = update ] && [ "${2:-}" = pinned ]; then printf 'LUN_TSUBASA updated %s\n' "$next"; fi
 ) }
 
 tsubasa_finish(){
@@ -6946,6 +6954,16 @@ cluster_cmd status || rc=1
 return "$rc"
 }
 
+cluster_tsubasa_update_ui(){
+local target
+cluster_show_nodes || return 1
+yellow_line "仅更新已配置协议 16 的可信成员至 v$LUN_TSUBASA_VERSION，含本机；不降级，不启动已停止的服务。"
+printf "服务器编号（回车或 all 更新全部，输入 0 返回）："
+IFS= read -r target || return 2
+[ "$target" = 0 ] && return 2
+cluster_cmd tsubasa-update --node-id "${target:-all}" --version "$LUN_TSUBASA_VERSION"
+}
+
 cluster_maintenance_ui(){
 while :; do
 ui_title "Lun 更新与维护"
@@ -6953,14 +6971,16 @@ echo " 1. 一键更新所有 VPS 代理脚本"
 echo " 2. 同步 CDN 优选池"
 echo " 3. 状态 / 修复"
 echo " 4. 备份 / 恢复"
+echo " 5. 更新 Tsubasa 独立内核（协议 16）"
 echo " 0. 返回"
-printf "请选择 [0-4]（输入 0 返回）："
+printf "请选择 [0-5]（输入 0 返回）："
 IFS= read -r cluster_maintenance_choice || return
 case "$cluster_maintenance_choice" in
 1) cluster_update_all_ui; ui_pause ;;
 2) cluster_cdn_sync_ui; ui_pause ;;
 3) cluster_maintenance_repair; ui_pause ;;
 4) cluster_backup_ui ;;
+5) cluster_tsubasa_update_ui; ui_pause ;;
 0|"") return ;;
 *) red_line "输入错误。" ;;
 esac
@@ -17005,6 +17025,9 @@ fi
 
 case "${1:-}" in
 tsubasa-update) tsubasa_change update; exit $? ;;
+tsubasa-update-pinned)
+[ "${2:-}" = "$LUN_TSUBASA_VERSION" ] || { red_line "Tsubasa 目标版本不一致，请先同步 Lun 脚本。"; exit 1; }
+tsubasa_change update pinned; exit $? ;;
 tsubasa-rollback) tsubasa_change rollback; exit $? ;;
 tsubasa-export) tsubasa_export; exit $? ;;
 tsubasa-apply) [ "$LUN_MENU_REQUEST" = yes ] || exit 1; tsubasa_apply_selection; exit $? ;;
