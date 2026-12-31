@@ -87,7 +87,7 @@ Argo 优选入口使用独立变量 `argoip`，不复用普通 CDN 的 `cfip`。
 ### Tsubasa（协议 16）
 
 - 在「安装 / 协议管理 → 增删改协议」输入 `16`，选一个空闲 UDP 端口。也可以用 `tspt=15300 bash /usr/bin/lun` 单独安装。NAT 先登记 UDP 映射，例如 `55123-15300`。不走 CDN、Origin Rules 或 CF 隧道。
-- 初装从[上游 v313.91](https://github.com/AFK-in-RL/tsubasa/releases/tag/v313.91) 按需下载并核对 Linux amd64 / arm64 发布包，只运行 `tsubasa-tun`。要求 root、systemd 或 OpenRC、TUN、NET_ADMIN、IPv4 出口、ip、sysctl 及 iptables 或 nft。运行时建立独立网卡 `luntsu0`，由内核配置隧道网段转发和 NAT；关闭上游空闲 UDP 端口接管。纠错会增加流量。商业使用需另获[上游授权](https://github.com/AFK-in-RL/tsubasa/blob/v313.91/LICENSE)。
+- 初装从[上游 v314.03](https://github.com/AFK-in-RL/tsubasa/releases/tag/v314.03) 按需下载并核对 Linux amd64 / arm64 发布包，只运行 `tsubasa-tun`。要求 root、systemd 或 OpenRC、TUN、NET_ADMIN、IPv4 出口、ip、sysctl 及 iptables 或 nft。运行时建立独立网卡 `luntsu0`，由内核配置隧道网段转发和 NAT；关闭上游空闲 UDP 端口接管。纠错会增加流量。商业使用需另获[上游授权](https://github.com/AFK-in-RL/tsubasa/blob/v314.03/LICENSE)。
 - 启用后，在「节点订阅分享 → 1」复制以 `jhsub.txt` 结尾的聚合订阅，添加到 LunBox 的订阅分组并刷新。自用联邦聚合订阅同样包含协议 16。LunBox 支持混合导入；其他客户端可能忽略未知协议。Clash/Mihomo 和 Sing-box 配置不加入 Tsubasa。
 - 也可用「节点订阅分享 → 6」或 `lun tsubasa-export` 单独导出到 [Yamabiko](https://github.com/AFK-in-RL/yamabiko)。Tsubasa 使用共享密钥，不受多用户配额管理，不发给受管设备。请先确认个人及联邦聚合链接仅自己使用，优先用 HTTPS；已分享给他人时不要开启。
 - 「服务与更新 → 5」单独检查更新、回退、重启或停用。对应命令为 `lun tsubasa-update` 和 `lun tsubasa-rollback`。官方更新器在临时副本上验证同代签名更新；配置检查通过才切换，保留上一个内核。更新不修改密钥或端口，原本停止则不启动。停用会删除配置并使旧链接失效。普通脚本和集群更新不自动升级该内核。

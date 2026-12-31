@@ -7,7 +7,7 @@ command -v systemctl >/dev/null 2>&1 && test -d /run/systemd/system
 LUN_CLUSTER_REQUIRED_VERSION=0.3.13
 LUN_CDNOPT_REQUIRED_VERSION=2.0.8
 LUN_SINGBOX_VERSION=1.14.4
-LUN_TSUBASA_VERSION=313.91
+LUN_TSUBASA_VERSION=314.03
 LUN_TSUBASA_PENDING=no
 LUN_MULTIUSER_GENERATION=singbox-1.14.4
 _lun_locale=$(LC_ALL=C locale -a 2>/dev/null | awk 'tolower($0) ~ /^c\.utf-?8$/ {preferred=$0} tolower($0) ~ /utf-?8$/ && !fallback {fallback=$0} END {print preferred ? preferred : fallback}')
@@ -115,7 +115,7 @@ echo "Lun 项目地址：https://github.com/azk78lun-collab/FHLUN"
 echo ""
 echo ""
 echo "风火轮一键无交互脚本"
-echo "当前版本：V26.12.30.2"
+echo "当前版本：V26.12.31.1"
 echo "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 fi
 op=$(cat /etc/redhat-release 2>/dev/null || cat /etc/os-release 2>/dev/null | grep -i pretty_name | cut -d \" -f2)
@@ -4091,8 +4091,8 @@ tsubasa_version(){
 tsubasa_download(){
 local out=$1 arch digest package url
 case "$(uname -m)" in
-x86_64|amd64) arch=amd64; digest=b1f465b603c92ea756dddde5a41184ad6c17b4b33b52a8e2ca921f5c187d1837 ;;
-aarch64|arm64) arch=arm64; digest=f631b69a838027f303043095580a91d069cef3976fa6457e15a643be66fc9673 ;;
+x86_64|amd64) arch=amd64; digest=231b2512a50da41e0e3c6f26368c56453a38921fe8f68f9568b92ade9218e4a0 ;;
+aarch64|arm64) arch=arm64; digest=5d8a8c819e7cb91ed290dddc67f0c2467b49c99c3f8c47595374fd7d4e92a57d ;;
 *) red_line "Tsubasa 仅支持 Linux amd64 / arm64。"; return 1 ;;
 esac
 package="tsubasa-$LUN_TSUBASA_VERSION-linux-$arch"
