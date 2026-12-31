@@ -7,7 +7,7 @@ Lun 风火轮：集多协议代理、CDN 优选、多用户与分布式服务器
 支持 [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16)（协议 16，v314.03），可独立更新、回退或按服务器批量升级，不影响 Xray 和 sing-box。
 
 基于 Xray、sing-box 与 Cloudflared，支持菜单引导和环境变量安装。
-当前脚本版本：`V26.12.31.1`。
+当前脚本版本：`V26.12.31.2`。
 
 ## 核心功能
 

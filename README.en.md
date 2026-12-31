@@ -7,7 +7,7 @@ Lun is a VPS terminal script for multi-protocol proxies, CDN optimization, multi
 Supports [Tsubasa](docs/USAGE.zh-CN.md#tsubasa协议-16) (protocol 16, v314.03). Update, roll back or roll out its independent binary across servers without affecting Xray or sing-box.
 
 Powered by Xray, sing-box and Cloudflared, with guided menus and environment-variable installation.
-Current script version: `V26.12.31.1`.
+Current script version: `V26.12.31.2`.
 
 ## Features
 

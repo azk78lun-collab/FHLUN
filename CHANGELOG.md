@@ -1,8 +1,12 @@
 # Lun 更新日志 Changelog
 
-Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.31.1`。
+Lun 风火轮的中英文更新记录，最新日期在前。当前脚本版本为 `V26.12.31.2`。
 
-Bilingual update history for Lun, newest date first. The current script version is `V26.12.31.1`.
+Bilingual update history for Lun, newest date first. The current script version is `V26.12.31.2`.
+
+## 2026 年 12 月 31 日
+
+- `V26.12.31.2`：新建或重建 XHTTP Reality 入站时启用 TCP 保活，空闲 30 分钟后开始探测，未响应时每 30 秒重试。/ New or rebuilt XHTTP Reality inbounds start TCP keepalive probes after 30 minutes of inactivity and retry every 30 seconds if unanswered.
 
 ## 2026 年 12 月 30 日
 

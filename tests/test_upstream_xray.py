@@ -1,4 +1,4 @@
-"""Optional Xray transport smoke test. All endpoints are temporary and local."""
+"""Offline Xray template checks and optional local transport smoke tests."""
 
 import contextlib
 import hashlib
@@ -42,6 +42,18 @@ def bound_ports(count):
             sock.bind(("127.0.0.1", 0))
             ports.append(sock.getsockname()[1])
     yield ports
+
+
+class XrayTemplateTests(unittest.TestCase):
+    def test_xhttp_reality_probes_idle_tcp_peers(self):
+        script = (Path(__file__).resolve().parents[1] / "lun.sh").read_text(encoding="utf-8")
+        blocks = re.findall(r'cat >> "\$HOME/lun/xr\.json" <<EOF\n(.*?)\nEOF', script, re.S)
+        (template,) = [block for block in blocks if '"xhttp-reality"' in block]
+        inbound = json.loads(template.rstrip(",").replace("${port_xh}", "12345"))
+        stream = inbound["streamSettings"]
+        self.assertEqual((stream["network"], stream["security"]), ("xhttp", "reality"))
+        self.assertEqual(stream["sockopt"]["tcpKeepAliveIdle"], 30 * 60)
+        self.assertEqual(stream["sockopt"]["tcpKeepAliveInterval"], 30)
 
 
 @unittest.skipUnless(XRAY, "optional real Xray binary not supplied")
